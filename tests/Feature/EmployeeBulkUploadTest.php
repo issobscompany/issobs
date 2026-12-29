@@ -122,7 +122,7 @@ class EmployeeBulkUploadTest extends TestCase
 
         $again = $this->file([$this->guard('Yaw Boateng', '0241234567')]);
         $this->actingAs($this->admin)->post(route('employees.import.preview'), ['file' => $again])
-            ->assertOk()->assertSee('ACM ' . $id)->assertDontSee('FWSS ' . $id);
+            ->assertOk()->assertSee('ACM ' . $id)->assertDontSee('ABC ' . $id);
     }
 
     public function test_someone_elses_upload_cannot_be_opened(): void

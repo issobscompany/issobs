@@ -73,6 +73,16 @@ class Attendance extends Model
         static::deleted($sync);
     }
 
+    /**
+     * The guard's row for that date and shift (there is only ever one). $latest: read what is
+     * saved right now, even by a request that finished a moment ago inside our transaction.
+     */
+    public static function slot(int $employeeId, string $date, string $shift, bool $latest = false): ?self
+    {
+        return self::where('employee_id', $employeeId)->where('work_date', $date)->where('shift', $shift)
+            ->when($latest, fn ($q) => $q->lockForUpdate())->first();
+    }
+
     public function client()
     {
         return $this->belongsTo(Client::class);

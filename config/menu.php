@@ -57,6 +57,7 @@ return [
                 ['label' => 'Reports', 'url' => 'receipt-report'],
                 ['label' => 'Voided', 'url' => 'receipt-voided'],
                 ['label' => 'Aged Receivables', 'url' => 'receivables/aged'],
+                ['label' => 'Payment Reminders', 'route' => 'reminders.index'],
                 // ['label' => 'Collections', 'url' => 'collections'],
                 // ['label' => 'Payments to check', 'url' => 'transaction'],
             ]],

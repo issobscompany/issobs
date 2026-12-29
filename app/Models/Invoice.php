@@ -58,7 +58,7 @@ class Invoice extends Model
         return $this->origin === self::OPENING;
     }
 
-    /** "FWSSi12", or "FWSSi12 (old INV-0453)" for an opening invoice. */
+    /** "ABCi12", or "ABCi12 (old INV-0453)" for an opening invoice. */
     public function displayNumber(): string
     {
         return invoice_no($this->id) . ($this->isOpening() && $this->legacy_number ? ' (old ' . $this->legacy_number . ')' : '');

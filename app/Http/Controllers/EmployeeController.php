@@ -353,7 +353,7 @@ class EmployeeController extends Controller
                     });
                 }
 
-                // Only treat it as an id when it looks like one ("45", or an employee number such as "FWSS 45").
+                // Only treat it as an id when it looks like one ("45", or an employee number such as "ABC 45").
                 if (\App\Support\Company::looksLikeId($search, 'employee')) {
                     $q->orWhere('employees.id', 'like', '%' . preg_replace('/\D/', '', $search) . '%');
                 }
@@ -371,7 +371,7 @@ class EmployeeController extends Controller
  
             switch (true) {
                 case $index === 1:
-                    $this->whereIdMatches($query, 'employees.id', $value);   // "FWSS 45" -> 45
+                    $this->whereIdMatches($query, 'employees.id', $value);   // "ABC 45" -> 45
                     break;
  
                 case $index === 9:

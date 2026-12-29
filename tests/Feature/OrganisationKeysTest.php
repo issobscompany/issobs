@@ -19,7 +19,7 @@ class OrganisationKeysTest extends TestCase
     use RefreshDatabase;
 
     /** Rows as they are on an install before keys: inserted straight, so nothing keys them. */
-    private function firstWatchRows(): void
+    private function existingRows(): void
     {
         DB::table('departments')->insert(array_map(fn ($id, $n) => ['id' => $id, 'name' => $n],
             [1, 2, 3, 4, 5, 6, 7], ['Accounts', 'IT', 'Guest', 'HR', 'System', 'Operations', 'Administration']));
@@ -29,9 +29,9 @@ class OrganisationKeysTest extends TestCase
         Department::flushKeys();
     }
 
-    public function test_existing_rows_are_keyed_by_name_and_match_the_old_ids(): void
+    public function test_existing_rows_are_keyed_by_name(): void
     {
-        $this->firstWatchRows();
+        $this->existingRows();
         Organisation::assignKeysByName();
 
         $this->assertSame(2, Role::idOf(Role::FINANCE_MANAGER), 'name match ignores case and spaces');
@@ -42,21 +42,20 @@ class OrganisationKeysTest extends TestCase
         $this->assertNull(DB::table('roles')->where('id', 40)->value('key'), 'a company\'s own role has no key');
         $this->assertNull(DB::table('departments')->where('id', 2)->value('key'));
 
-        $this->artisan('roles:keys', ['--first-watch' => true])->expectsOutputToContain('matches the IDs the old code used')->assertExitCode(0);
+        $this->artisan('roles:keys')->expectsOutputToContain('Keys checked')->assertExitCode(0);
     }
 
-    public function test_a_key_on_the_wrong_id_is_reported_and_can_be_moved(): void
+    public function test_a_key_on_the_wrong_row_can_be_moved(): void
     {
-        $this->firstWatchRows();
+        $this->existingRows();
         // Someone had renamed role 27, and an unrelated new role took the name.
         DB::table('roles')->where('id', 27)->update(['name' => 'Office Assistant']);
         DB::table('roles')->insert(['id' => 41, 'name' => 'Admin Assistant']);
         Organisation::assignKeysByName();
         $this->assertSame(41, Role::idOf(Role::ADMIN_ASSISTANT));
 
-        $this->artisan('roles:keys')->assertExitCode(0); // at another company the old IDs mean nothing
-        $this->artisan('roles:keys', ['--first-watch' => true])->expectsOutputToContain('the old code used ID 27')->assertExitCode(1);
-        $this->artisan('roles:keys', ['--set' => ['role:27=admin_assistant'], '--first-watch' => true])->assertExitCode(0);
+        $this->artisan('roles:keys')->assertExitCode(0);
+        $this->artisan('roles:keys', ['--set' => ['role:27=admin_assistant']])->assertExitCode(0);
         $this->assertSame(27, Role::idOf(Role::ADMIN_ASSISTANT));
         $this->assertNull(DB::table('roles')->where('id', 41)->value('key'), 'the key moves, it is never on two rows');
 
@@ -65,7 +64,7 @@ class OrganisationKeysTest extends TestCase
 
     public function test_keys_are_never_overwritten_by_name_matching(): void
     {
-        $this->firstWatchRows();
+        $this->existingRows();
         DB::table('roles')->where('id', 40)->update(['key' => Role::MANAGER]); // set by hand
         Organisation::assignKeysByName();
 
@@ -86,7 +85,7 @@ class OrganisationKeysTest extends TestCase
 
     public function test_the_standard_set_keeps_existing_names(): void
     {
-        $this->firstWatchRows();
+        $this->existingRows();
         Organisation::ensureStandardSet();
 
         $this->assertSame('finance  MANAGER', Role::find(2)->name);
@@ -96,7 +95,7 @@ class OrganisationKeysTest extends TestCase
 
     public function test_renaming_a_role_on_screen_keeps_its_key_and_the_routing(): void
     {
-        $this->firstWatchRows();
+        $this->existingRows();
         Organisation::assignKeysByName();
         $this->seed(\Database\Seeders\AccessSeeder::class); // routing follows the grants
         $admin = User::create(['name' => 'A', 'email' => 'a@x.test', 'password' => Hash::make('x'), 'department_id' => 7, 'role_id' => 3, 'field_id' => 1]);
@@ -111,7 +110,7 @@ class OrganisationKeysTest extends TestCase
 
     public function test_guards_are_the_guard_role(): void
     {
-        $this->firstWatchRows();
+        $this->existingRows();
         Organisation::assignKeysByName();
         $this->assertSame(7, DashboardContext::guardRoleId());
 

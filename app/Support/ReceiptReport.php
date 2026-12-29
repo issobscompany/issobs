@@ -888,7 +888,7 @@ class ReceiptReport
         return $out;
     }
 
-    /** "FWSSi12 (Nov 2026)": invoice number and its invoice month (the invoice date). */
+    /** "ABCi12 (Nov 2026)": invoice number and its invoice month (the invoice date). */
     public static function invoiceLabel(int $id, $month): string
     {
         return invoice_no($id) . ($month ? ' (' . Carbon::parse($month)->format('M Y') . ')' : '');

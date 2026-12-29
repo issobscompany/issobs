@@ -66,19 +66,25 @@
                             <td> {{$field->bank?->acc_number}}</td>
                             <td> {{$field->user?->name}}</td>
                             <td>
+                                @if(auth()->user()->canDo('offices.edit') || auth()->user()->canDo('offices.delete'))
                                 <div class="dropdown">
                                     <button type="button" class="btn p-0 dropdown-toggle hide-arrow" data-bs-toggle="dropdown">
                                         <i class="icon-base bx bx-dots-vertical-rounded"></i>
                                     </button>
                                     <div class="dropdown-menu">
+                                        @if(auth()->user()->canDo('offices.edit'))
                                         <a class="dropdown-item" href="field/{{$field?->id}}/edit"><i class="icon-base bx bx-edit-alt me-1"></i> Edit</a>
+                                        @endif
+                                        @if(auth()->user()->canDo('offices.delete'))
                                         <form method="POST" action="{{ url('field', $field->id) }}" onsubmit="return confirm('Delete {{ addslashes($field->name) }}? Only possible when nothing belongs to it any more.')">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="dropdown-item text-danger"><i class="icon-base bx bx-trash me-1"></i> Delete</button>
                                         </form>
+                                        @endif
 
                                     </div>
                                 </div>
+                                @endif
                             </td>
                         </tr>
                         @endforeach
@@ -87,6 +93,7 @@
 
             </div>
 
+            @if(auth()->user()->canDo('offices.create'))
             <div class="col-4">
                 <br>
                 <h3 class="card-header text-info"> <i class="icon-base bx bx-bxs-receipt"></i> Add Field Office </h3>
@@ -146,6 +153,7 @@
                     </div>
                 </form>
             </div>
+            @endif
         </div>
     </div>
     @endsection

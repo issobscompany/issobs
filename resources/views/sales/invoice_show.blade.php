@@ -220,6 +220,9 @@
         </div>
         @endif
         <div class="buy-now">
+            <a style="margin-bottom: 150px;" href="{{ route('invoice.proof', $invoice->id) }}" class="btn btn-primary btn-buy-now"> <i class="icon-base bx bx-check-shield me-2"></i> Proof pack</a>
+        </div>
+        <div class="buy-now">
             <button id="print"
                 class="btn btn-danger btn-buy-now"> <i class="icon-base bx bxs-printer"></i> Print Invoice</button>
         </div>

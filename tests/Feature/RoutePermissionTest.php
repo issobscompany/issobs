@@ -182,7 +182,7 @@ class RoutePermissionTest extends TestCase
     {
         $this->dummyRoutes();
         config(['access.mode' => 'enforce']);
-        $this->post('/_access/list')->assertOk(); // the "auth" middleware deals with guests
+        $this->post('/_access/list')->assertRedirect(route('login')); // RequireLogin stops strangers first
 
         config(['access.mode' => 'off']);
         $this->actingAs($this->user('HR', 'Manager'))->post('/_access/list')->assertOk();

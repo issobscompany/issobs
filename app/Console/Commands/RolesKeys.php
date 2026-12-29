@@ -14,17 +14,12 @@ use Illuminate\Support\Facades\DB;
  *   php artisan roles:keys                          list every department and role with its key
  *   php artisan roles:keys --set=role:27=admin_assistant --set=department:7=administration
  *   php artisan roles:keys --standard               create missing standard departments / roles
- *   php artisan roles:keys --first-watch            also check the IDs the old code hard-coded
- *                                                   (First Watch's install only)
- *
- * Exit code 1 when, with --first-watch, a key is not on the ID the old code used.
  */
 class RolesKeys extends Command
 {
     protected $signature = 'roles:keys
         {--set=* : kind:id=key, e.g. role:27=admin_assistant (empty key removes it: role:27=)}
-        {--standard : create the standard departments and roles that are missing}
-        {--first-watch : check the keys sit on the IDs the old code hard-coded (First Watch only)}';
+        {--standard : create the standard departments and roles that are missing}';
 
     protected $description = 'List, check and set the stable keys of departments and roles';
 
@@ -79,18 +74,12 @@ class RolesKeys extends Command
             ])->all());
         }
 
-        $firstWatch = (bool) $this->option('first-watch');
-        $problems = array_filter(Organisation::report($firstWatch), fn ($r) => $r['problem'] !== null);
-        foreach ($problems as $p) {
-            $p['serious'] ? $this->error("{$p['kind']} {$p['key']} ({$p['name']}): {$p['problem']}.")
-                : $this->line("<comment>{$p['kind']} {$p['key']} ({$p['name']}):</comment> {$p['problem']}.");
+        foreach (Organisation::report() as $r) {
+            if ($r['problem'] !== null) {
+                $this->line("<comment>{$r['kind']} {$r['key']} ({$r['name']}):</comment> {$r['problem']}.");
+            }
         }
-        if (array_filter($problems, fn ($p) => $p['serious'])) {
-            $this->line('Fix with --set=kind:id=key (e.g. --set=role:27=admin_assistant), then run this again.');
-
-            return self::FAILURE;
-        }
-        $this->info($firstWatch ? 'Every key matches the IDs the old code used: routing is unchanged.' : 'Keys checked.');
+        $this->info('Keys checked.');
 
         return self::SUCCESS;
     }

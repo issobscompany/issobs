@@ -133,6 +133,21 @@ class ReceivablesAging
         ];
     }
 
+    /** Every invoice still owing, with "owed" and its "due" date (the same rule as the report). */
+    public function open(?int $clientId = null): \Illuminate\Support\Collection
+    {
+        return $this->owingInvoices()
+            ->when($clientId, fn ($q) => $q->where('invoices.client_id', $clientId))
+            ->get()
+            ->map(function ($inv) {
+                $age = $this->age($inv, now()->startOfDay());
+                $inv->owed = $age['owed'];
+                $inv->due = $age['due'];
+
+                return $inv;
+            });
+    }
+
     /** Invoices with something still owing: total − everything settled against them. */
     private function owingInvoices()
     {
@@ -142,7 +157,7 @@ class ReceivablesAging
             ->join('clients', 'clients.id', '=', 'invoices.client_id')
             ->leftJoinSub($settled, 's', 's.invoice_id', '=', 'invoices.id')
             ->whereRaw('invoices.total - COALESCE(s.settled, 0) > 0.004')
-            ->select(['invoices.id', 'invoices.client_id', 'invoices.total', 'invoices.due_date', 'invoices.invoice_month', DB::raw('COALESCE(s.settled, 0) as settled')]);
+            ->select(['invoices.id', 'invoices.client_id', 'invoices.total', 'invoices.due_date', 'invoices.invoice_month', 'invoices.created_at', DB::raw('COALESCE(s.settled, 0) as settled')]);
     }
 
     /** @return array{owed: float, due: Carbon, days: int, bucket: string} */

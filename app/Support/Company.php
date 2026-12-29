@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The company this install belongs to: name, address, contact details, logo and the
- * prefixes its documents are numbered with (employee "FWSS 45", invoice "FWSSi12",
- * receipt "FWSSR7"). Saved on Company setup › Settings (table company_settings);
+ * prefixes its documents are numbered with (employee "ABC 45", invoice "ABCi12",
+ * receipt "ABCR7"). Saved on Company setup › Settings (table company_settings);
  * config/company.php gives the fallback for anything never saved.
  *
  * Read once per request. Use the helpers in app/helpers.php in code and views:
@@ -99,7 +99,7 @@ final class Company
         return self::get('receipt_prefix');
     }
 
-    /** "FWSS 45" (the employee number is printed with a space). */
+    /** "ABC 45" (the employee number is printed with a space). */
     public static function employeeNo(int|string|null $id): string
     {
         return trim(self::employeePrefix() . ' ' . $id);
@@ -116,7 +116,7 @@ final class Company
     }
 
     /**
-     * "FWSS 45", "fwss45", "45" -> 45; anything else -> null.
+     * "ABC 45", "abc45", "45" -> 45; anything else -> null.
      * $kind: employee | invoice | receipt.
      */
     public static function idFrom(?string $value, string $kind = 'employee'): ?int
@@ -133,7 +133,7 @@ final class Company
         return (int) $m[1];
     }
 
-    /** Does the text look like a number of any of the company's documents ("45", "#45", "FWSSR45")? */
+    /** Does the text look like a number of any of the company's documents ("45", "#45", "ABCR45")? */
     public static function looksLikeAnyId(?string $value): bool
     {
         if ($value === null) {
@@ -145,7 +145,7 @@ final class Company
         return (bool) preg_match('/^\s*#?\s*' . $alt . '\d+\s*$/i', $value);
     }
 
-    /** Does the text look like an id of that kind ("45", "#45", "FWSS 45")? */
+    /** Does the text look like an id of that kind ("45", "#45", "ABC 45")? */
     public static function looksLikeId(?string $value, string $kind = 'employee'): bool
     {
         return self::idFrom($value, $kind) !== null;
@@ -157,7 +157,7 @@ final class Company
         return array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', self::get('address')))));
     }
 
-    /** The address on one line ("P.O.BOX AN 18529, GPS : GA-105-4850, BOUNDARY ROAD, ACCRA NORTH"). */
+    /** The address on one line ("P.O. Box 1, Ring Road, Accra"). */
     public static function addressInline(): string
     {
         return implode(', ', array_map(fn ($l) => rtrim($l, " ,."), self::addressLines()));

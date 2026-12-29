@@ -25,6 +25,7 @@
                 <div class="text-muted small">What each client still owes, by how long it is overdue · as of {{ $report['as_of']->format('d M Y') }}</div>
             </div>
             <div class="d-flex flex-wrap gap-3 align-items-end">
+            @if(\App\Support\Access\Reach::route('reminders.index'))<a href="{{ route('reminders.index') }}" class="btn btn-sm btn-outline-primary">Payment reminders</a>@endif
             <x-client-type-filter :counts="$typeCounts" />
             @if($fields->count() > 1)
             <form method="GET" class="d-flex gap-2 align-items-end">

@@ -65,7 +65,7 @@
                             <td class="ag-num" data-order="{{ $inv->paid }}">{{ $inv->paid > 0 ? number_format($inv->paid, 2) : '' }}</td>
                             <td class="ag-num fw-bold {{ $old ? 'ag-hot' : '' }}" data-order="{{ $inv->owed }}">{{ number_format($inv->owed, 2) }}</td>
                             <td>{{ $b[$inv->bucket] }}</td>
-                            <td class="text-end"><a href="{{ route('receipt.multi.create', ['client_id' => $client->id, 'invoice' => $inv->id]) }}" class="btn btn-xs btn-sm btn-outline-primary py-0">Receive payment</a></td>
+                            <td class="text-end text-nowrap"><a href="{{ route('invoice.proof', $inv->id) }}" class="btn btn-sm btn-outline-secondary py-0">Proof pack</a> <a href="{{ route('receipt.multi.create', ['client_id' => $client->id, 'invoice' => $inv->id]) }}" class="btn btn-xs btn-sm btn-outline-primary py-0">Receive payment</a></td>
                         </tr>
                     @endforeach
                     </tbody>

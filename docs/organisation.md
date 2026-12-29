@@ -1,7 +1,7 @@
 # Departments and roles: stable keys
 
 Code never refers to a department or role by its **ID** (IDs differ at every company's install:
-Guard is role 7 at First Watch but role 8 on a fresh install) or by its **name** (people rename
+Guard may be role 7 at one company and role 8 at another) or by its **name** (people rename
 roles on the Departments & Roles screen). It refers to them by a **key**, the same everywhere:
 
 ```php
@@ -60,22 +60,7 @@ php artisan roles:keys                                   # list
 php artisan roles:keys --set=role:27=admin_assistant     # put a key on a row (moves it off any other)
 php artisan roles:keys --set=role:41=                    # remove a key
 php artisan roles:keys --standard                        # add the missing standard rows
-php artisan roles:keys --first-watch                     # First Watch only, see below
 ```
-
-### First Watch: check before going live
-
-The old code hard-coded First Watch's IDs:
-
-| | IDs |
-|---|---|
-| Departments | 1 Accounts, 3 Guest, 4 HR, 6 Operations, 7 Administration |
-| Roles | 1 Invoice, 2 Finance Manager, 3 Manager, 7 Guard, 27 Admin Assistant |
-
-After deploying, run `php artisan roles:keys --first-watch`. It exits with an error, naming the
-fix, if any of these keys is not on that ID, for example because role 27 was renamed and the
-migration could not find it by name. When it says **Every key matches the IDs the old code
-used**, routing is exactly as before.
 
 ## Behaviour changes
 

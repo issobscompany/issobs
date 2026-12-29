@@ -1,3 +1,4 @@
+@include('partials.date_input')
 {{--
     Connection helper on every page (docs/offline-sync.md, "When the connection drops"): a
     "You're offline" panel instead of the old red banner, Save paused while offline, drafts of

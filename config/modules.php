@@ -80,6 +80,8 @@ return [
                 \App\Http\Controllers\InvoiceDataController::class,
                 \App\Http\Controllers\OutstandingInvoiceController::class,
                 \App\Http\Controllers\ProformaController::class,
+                \App\Http\Controllers\ProofPackController::class,
+                \App\Http\Controllers\PaymentReminderController::class,
                 \App\Http\Controllers\ProformaClientController::class,
                 \App\Http\Controllers\ServiceController::class,
             ],
@@ -161,7 +163,6 @@ return [
                 \App\Http\Controllers\PayPriorityRuleController::class,
                 \App\Http\Controllers\PaymentRunController::class,
                 \App\Http\Controllers\AbsentDeductionController::class,
-                \App\Http\Controllers\SendEmployeeMoneyController::class,
             ],
         ],
 

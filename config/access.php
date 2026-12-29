@@ -21,6 +21,28 @@
 
 return [
 
+    /*
+     | The only web pages that open without signing in (App\Http\Middleware\RequireLogin).
+     | Paths as matched by $request->is(). Everything else goes to the sign-in page.
+     */
+    'public' => [
+        '/',
+        'login',
+        'logout',
+        'register',                  // only exists when "registration" below is on
+        'password/*',
+        'attend/*',                  // QR poster: the guard's number and PIN are the check
+        'billing/hubtel/callback',   // Hubtel's servers report a subscription payment
+        'up',                        // health check
+        'storage/*',                 // files on the public disk, when served by Laravel
+    ],
+
+    /*
+     | Anyone may create their own (Guest) account at /register. Off: HR or a System user adds
+     | staff at /staffAdd.
+     */
+    'registration' => (bool) env('ALLOW_REGISTRATION', false),
+
     'mode' => env('ACCESS_MODE', 'log'),
 
     'enforce' => array_values(array_filter(array_map('trim', explode(',', (string) env('ACCESS_ENFORCE', ''))))),
@@ -30,7 +52,7 @@ return [
      | check is their only check and is always enforced, whatever ACCESS_MODE says.
      */
     'switched' => ['banking', 'creditors', 'receipts', 'expenses', 'overtime', 'fleet', 'clients', 'employees',
-        'payroll', 'invoices', 'attendance', 'users'],
+        'payroll', 'invoices', 'attendance', 'users', 'offices', 'setup'],
 
     /*
      | Switched-over modules on trial after a deploy: logged (php artisan access:denials), not
@@ -82,6 +104,8 @@ return [
         \App\Http\Controllers\DataImportController::class . '@errors' => 'import',
         // A Director signs off the opening figures with only "view" (the page checks the role).
         \App\Http\Controllers\GoLiveController::class . '@sign' => 'view',
+        // Sending a client the proof behind an invoice: whoever makes or corrects invoices.
+        \App\Http\Controllers\ProofPackController::class . '@email' => ['create', 'edit'],
         // Pending lists are pages; approving happens on the POST routes.
         \App\Http\Controllers\ClientController::class . '@clientPending' => 'view',
         \App\Http\Controllers\EmployeeController::class . '@employeesPending' => 'view',
@@ -125,7 +149,6 @@ return [
         // Saving to a pay list is open to Accounts staff; confirming and approving it are
         // still checked inside PayListController (Finance Manager / Director).
         \App\Http\Controllers\PayListController::class . '@act' => ['create', 'edit', 'pay', 'approve_ho'],
-        \App\Http\Controllers\SendEmployeeMoneyController::class . '@store' => 'pay',
 
         // Report pages whose names do not say so: reports or view.
         \App\Http\Controllers\SalaryReportController::class . '@index' => ['reports', 'view'],
@@ -211,6 +234,5 @@ return [
         // Called by payment providers' servers, with no signed-in user: no module check.
         \App\Http\Controllers\BillingController::class . '@hubtelCallback' => null,
         \App\Http\Controllers\SendMoneyController::class . '@sendMoneyCallback' => null,
-        \App\Http\Controllers\SendEmployeeMoneyController::class . '@webHook' => null,
     ],
 ];

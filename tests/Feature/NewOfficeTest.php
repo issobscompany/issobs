@@ -50,6 +50,12 @@ class NewOfficeTest extends TestCase
         Offices::flush();
 
         $this->fm = $this->user('Accounts', 'Finance Manager', 1);
+        // Offices are changed by whoever holds the permission: given to this person on the access screen.
+        foreach (['create', 'edit', 'delete'] as $action) {
+            \App\Models\UserPermission::create(['user_id' => $this->fm->id, 'effect' => 'allow', 'scope' => Access::ALL,
+                'permission_id' => \App\Models\Permission::where('key', "offices.$action")->value('id')]);
+        }
+        Access::flush();
     }
 
     private function user(string $dept, string $role, ?int $fieldId): User

@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 
 /**
  * The page the QR poster at a client's site opens. No login: the guard proves who
- * they are with FWSS number + PIN, and ScanRecorder checks where and when.
+ * they are with ABC number + PIN, and ScanRecorder checks where and when.
  * The poster's token is a 32-character secret; operations can replace it if a
  * photo of the poster gets passed around.
  */

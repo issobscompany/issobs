@@ -8,6 +8,7 @@ use App\Models\employee;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
  * Supervisor kiosk: a logged-in supervisor at the site marks guards on their own
@@ -26,6 +27,16 @@ class KioskRecorder
      * @return array{ok: bool, status?: string, message: string, attendance?: Attendance}
      */
     public static function record(Client $client, employee $guard, string $date, string $shift, string $status, User $supervisor, array $where, ?CarbonInterface $at = null, array $extra = []): array
+    {
+        try {
+            return self::attempt($client, $guard, $date, $shift, $status, $supervisor, $where, $at, $extra, false);
+        } catch (UniqueConstraintViolationException) {
+            // Saved by someone else between our check and our save: decide again on that row.
+            return self::attempt($client, $guard, $date, $shift, $status, $supervisor, $where, $at, $extra, true);
+        }
+    }
+
+    private static function attempt(Client $client, employee $guard, string $date, string $shift, string $status, User $supervisor, array $where, ?CarbonInterface $at, array $extra, bool $latest): array
     {
         $at = Carbon::instance($at ?? now());
 
@@ -62,7 +73,7 @@ class KioskRecorder
             }
         }
 
-        $existing = Attendance::where('employee_id', $guard->id)->where('work_date', $date)->where('shift', $shift)->first();
+        $existing = Attendance::slot((int) $guard->id, $date, $shift, $latest);
         if ($existing?->overtime_id) {
             return ['ok' => false, 'message' => $guard->name . '\'s ' . $shift . ' shift comes from overtime entry #' . $existing->overtime_id . '. Change the overtime entry instead.'];
         }

@@ -306,11 +306,27 @@ Rules (`App\Support\Access\AccessEditor`):
 So an HR Manager can only hand out what an HR Manager has. To let HR assign finance modules,
 a System user gives the HR Manager role (or one HR person) those modules first.
 
+## Signing in (every page, by default)
+
+`App\Http\Middleware\RequireLogin` runs on every `web` page. Without a signed-in user, a page opens
+only if `config/access.php` `public` lists its path: the sign-in pages, the guards' QR pages
+(`attend/*`), Hubtel's subscription callback and the health check. A new page is therefore private even
+if its controller forgets `auth`. `tests/Feature/LoginRequiredTest.php` calls every route as a stranger
+and fails if one opens; to make a page public on purpose, add it to the list **and** to that test.
+
+`/register` is off. HR or a System user adds staff at `/staffAdd`. `ALLOW_REGISTRATION=true` in `.env`
+turns self sign-up back on (new accounts are Guests until HR places them).
+
+`offices` and `setup` are always enforced. No role is given the right to add, change or delete offices by
+the code: whoever has `offices.create` / `offices.edit` / `offices.delete` on the access screens can
+(System users always can).
+
 ## Route checks (step 3)
 
 `App\Http\Middleware\CheckModulePermission` runs on every `web` and `api` request. If the
 route's controller belongs to a module, the signed-in user needs the permission
-`App\Support\Access\RoutePermission` names for it. Guests are left to `auth`, and routes
+`App\Support\Access\RoutePermission` names for it. People who are not signed in never get this far
+(see *Signing in* below), and routes
 outside the modules (home, dashboards, `/approvals`, guard scan pages) are not checked.
 
 **Which permission a route needs** comes from `config/access.php` `routes` when the route is

@@ -9,7 +9,7 @@ Replaces the monthly Excel time sheet (`2026 MONTHLY TIMESHEET.xlsx`, one tab pe
 | Excel | Meaning | In ISSOBS now |
 |---|---|---|
 | One block per client (e.g. *LANDS COMMISSION – REGIONAL*), rows per guard | guards posted to that client | guards whose `employees.client_id` is the client |
-| `EMPLOYEE NUMBER` (FWSS6600), often blank | employee id | always `FWSS {id}` |
+| `EMPLOYEE NUMBER` (ABC6600), often blank | employee id | always `ABC {id}` |
 | `SHIFT`: DAY / NIGHT / ROTATE / blank (and one typo, "PAUL") | guard's shift | `client_employee.shift`: day / night / rotate |
 | Day cells `1` / `0` / `-` / blank | present / absent / not yet posted / not filled | **P** / **A** / blank / blank |
 | Legend: OFF DAY = 1, SICK = 1, PASS = 1 | paid days that are not worked | **OFF**, **S**, **PS** count as paid days |
@@ -45,7 +45,7 @@ Problems with the sheet that the new code fixes:
 |---|---|
 | A barcode at the site, scanned with no identity | proves the poster was scanned, not who scanned it |
 | A guard login (username + password) | guards share phones and forget passwords; still doesn't prove the guard is at the site; a photo of the barcode works from home |
-| **QR poster + FWSS number + PIN + GPS + phone check** (built) | covers who, where and which phone, and needs no account |
+| **QR poster + ABC number + PIN + GPS + phone check** (built) | covers who, where and which phone, and needs no account |
 | **Supervisor kiosk** (built) | for guards without a smartphone, or with a dead phone |
 
 ### 3a. QR poster (guards with a phone)
@@ -54,17 +54,17 @@ Problems with the sheet that the new code fixes:
    The QR holds a 32-character secret link. **Replace QR code** makes a new one and the old poster stops working at once.
 2. Operations **issue each guard a 4-digit PIN**. The PIN belongs to the guard, not to the client's QR code.
    * *Issue PINs & print slips* (top of the grid) gives a PIN to every guard without one (or replaces all) and opens a page of
-     cut-out slips (name, FWSS number, PIN).
+     cut-out slips (name, ABC number, PIN).
    * The **PIN** column has *Issue* / *Reset* for one guard; the new PIN appears in a banner at the top of the page.
    * PINs are random (`random_int`), stored hashed, and shown only once. Client pages link here: *Attendance, QR poster & guard PINs*.
-3. The guard scans the poster with any phone camera, enters **FWSS number + PIN**, allows location, presses *Sign in*.
-   No app and no login. The phone remembers the FWSS number (never the PIN).
+3. The guard scans the poster with any phone camera, enters **ABC number + PIN**, allows location, presses *Sign in*.
+   No app and no login. The phone remembers the ABC number (never the PIN).
 
 Each sign-in is checked:
 
 | Check | If it fails |
 |---|---|
-| PIN | refused; 5 wrong PINs lock that FWSS number for 15 minutes |
+| PIN | refused; 5 wrong PINs lock that ABC number for 15 minutes |
 | Guard posted to this client | held for review |
 | Time fits the guard's own shift (they may sign in up to 2 h early) | held for review |
 | Phone within the site radius (+ the phone's own GPS accuracy, up to 100 m) | held for review |
@@ -81,7 +81,7 @@ A held sign-in is saved as **?** (pending). It doesn't count until operations **
 ### 3b. Supervisor kiosk (guards without a phone)
 
 A supervisor logged in to ISSOBS opens *Supervisor kiosk* on their own phone at the site. It shows the current shift
-and the guards posted there. The supervisor taps **P** / **A**, types an FWSS number, or **scans the guard's ID card**
+and the guards posted there. The supervisor taps **P** / **A**, types an ABC number, or **scans the guard's ID card**
 (*Print guard ID cards*: credit-card size, QR `ISSOBS-GUARD:{id}`).
 
 * The supervisor's login shows who marked it, and the supervisor's GPS is checked against the site the same way.
@@ -409,3 +409,9 @@ Tests: `php artisan test --filter=OvertimeOwnShiftTest`.
 
 * **Invoicing**: *uncovered guard-shifts* per client is the quantity for an `ABSENT DEDUCTION` line on the client's invoice.
 * **Import** Jan–May from the Excel file if history is wanted in ISSOBS.
+
+## Two saves at the same moment
+
+A guard has one row per date and shift (a unique key). When two people, or a double tap, save the same shift at
+once, the second save finds the row the first one made and becomes a change to it, or a refusal when the row is at
+another client. *Fill blanks* leaves such a day as it was marked. Tests: `tests/Feature/LiveErrorsTest.php`.

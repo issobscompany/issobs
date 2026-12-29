@@ -26,6 +26,11 @@ class RequireCompanySetup
             return response()->json(['code' => 'COMPANY_SETUP_REQUIRED', 'message' => $message, 'settings_url' => route('company.settings')], 409);
         }
 
+        // Company settings are for those with setup.view; anyone else is told whom to ask.
+        if ($request->user() && ! $request->user()->canDo('setup.view')) {
+            return redirect()->route('home')->with('warning', 'The company settings must be finished before this page can be used. Ask someone who can edit Company setup.');
+        }
+
         return redirect()->route('company.settings')->with('warning', $message);
     }
 }

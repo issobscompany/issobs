@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 /**
- * Who approves what, and who it is sent to, for each kind of staff, with First Watch's own
- * department and role IDs. Written before the hard-coded IDs were replaced by keys and run
+ * Who approves what, and who it is sent to, for each kind of staff, with the
+ * department and role IDs of an existing install. Written before the hard-coded IDs were replaced by keys and run
  * unchanged after: the routing must be identical.
  *
  *   departments: 1 Accounts, 4 HR, 6 Operations, 7 Administration (field offices)

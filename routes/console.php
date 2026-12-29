@@ -252,6 +252,36 @@ Artisan::command('testdata:november-overtime {--remove : take the TEST-NOV data 
     return 0;
 })->purpose('Add (or remove) TEST-NOV invoices, receipts and overtime to try November salaries');
 
+// Payment reminders (docs/getting-paid.md). Does nothing until they are switched on at Receipts › Payment Reminders.
+Artisan::command('reminders:send {--dry-run : Only list who would get one}', function () {
+    $dry = (bool) $this->option('dry-run');
+    if (! $dry && ! \App\Support\PaymentReminders::on()) {
+        $this->info('Payment reminders are off.');
+
+        return 0;
+    }
+    if (! $dry && app(\App\Support\Subscription::class)->locked()) {
+        $this->warn('The system is read-only (subscription overdue): no reminders sent.');
+
+        return 0;
+    }
+    $queued = 0;
+    foreach (\App\Support\PaymentReminders::due() as $entry) {
+        $email = $entry['client']->email;
+        $this->line(($entry['client']->business_name ?: $entry['client']->name) . ': GHS ' . number_format($entry['total'], 2)
+            . ' on ' . $entry['invoices']->count() . ' invoice(s), ' . ($email ?: 'no email: send it by WhatsApp from the reminders page'));
+        if (! $dry && $email) {
+            \App\Jobs\SendPaymentReminder::dispatch($entry['client']->id);
+            $queued++;
+        }
+    }
+    $this->info($dry ? 'Dry run: nothing sent.' : "$queued reminder(s) queued.");
+
+    return 0;
+})->purpose('Email clients whose invoices are due or overdue');
+
+\Illuminate\Support\Facades\Schedule::command('reminders:send')->days([1, 2, 3, 4, 5, 6])->at('08:00')->withoutOverlapping();
+
 // Background jobs (statement emails, Hubtel MoMo checks, ...). The server cron already runs
 // schedule:run every minute, so this drains the queue without a separate worker process.
 // If you run a real worker (supervisor / systemd: php artisan queue:work), set QUEUE_WORKER_VIA_SCHEDULER=false.

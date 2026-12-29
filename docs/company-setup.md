@@ -14,17 +14,17 @@ not in the code.
 | MoMo number and name | the payment box on invoices |
 | Logo (PNG/JPG, 1 MB) | invoice, proforma, receipt and payslip prints (blank = ISSOBS logo). Saved in `public/uploads/company/` |
 | Cut-over date | the day the old system's books close; opening balances are imported as at this date |
-| Employee / invoice / receipt prefix | every document number: `FWSS 245`, `FWSSi1024`, `FWSSR512` |
+| Employee / invoice / receipt prefix | every document number: `ABC 245`, `ABCi1024`, `ABCR512` |
 
 Code and views never type a prefix or the company name. Use the helpers in `app/helpers.php`:
 
 ```php
-employee_no($id)   invoice_no($id)   receipt_no($id)      // "FWSS 45", "FWSSi12", "FWSSR7"
+employee_no($id)   invoice_no($id)   receipt_no($id)      // "ABC 45", "ABCi12", "ABCR7"
 employee_prefix()  invoice_prefix()  receipt_prefix()
 employee_id_from('acm 45')                                // 45 (the company's own prefix, any case, or bare digits)
 company('legal_name')   company('phone')                  // any setting
 \App\Support\Company::addressLines() / addressInline() / shortName() / logoUrl()
-\App\Support\Company::looksLikeAnyId($search)             // "45", "#45", "FWSSR45" in a search box
+\App\Support\Company::looksLikeAnyId($search)             // "45", "#45", "ABCR45" in a search box
 ```
 
 ### Prefix rules
@@ -38,11 +38,10 @@ A new install gives them to the Finance Manager (all) and the Director (view, pr
 `php artisan db:seed --class=AccessSeeder` creates them and gives them to whoever already has the matching
 subscription permission (`billing.view` → view/print, `billing.pay` → edit/import). System users have everything.
 
-### The first company (First Watch)
-The migration `2026_12_02_090000_create_company_settings_table` saves First Watch's name, address, phone,
-emails, MoMo details and the `FWSS` / `FWSSi` / `FWSSR` prefixes **only on an install that already has data**,
-so its prints and numbers stay as they were. Two small differences: the registered name prints without the
-final full stop, and proformas print the one company phone number instead of two.
+### Until the settings are saved
+No company's details are in the code. A setting never saved falls back to `config/company.php`: blank details and
+the neutral prefixes `EMP`, `INV` and `REC` (`COMPANY_EMPLOYEE_PREFIX`, `COMPANY_INVOICE_PREFIX`,
+`COMPANY_RECEIPT_PREFIX` in `.env` change them). Settings already saved are never touched by a migration.
 
 ## Setting up a new company's install
 

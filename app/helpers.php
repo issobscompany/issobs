@@ -16,7 +16,7 @@ if (! function_exists('company')) {
 }
 
 if (! function_exists('employee_no')) {
-    /** 45 -> "FWSS 45" */
+    /** 45 -> "ABC 45" */
     function employee_no(int|string|null $id): string
     {
         return Company::employeeNo($id);
@@ -24,7 +24,7 @@ if (! function_exists('employee_no')) {
 }
 
 if (! function_exists('invoice_no')) {
-    /** 12 -> "FWSSi12" */
+    /** 12 -> "ABCi12" */
     function invoice_no(int|string|null $id): string
     {
         return Company::invoiceNo($id);
@@ -32,7 +32,7 @@ if (! function_exists('invoice_no')) {
 }
 
 if (! function_exists('receipt_no')) {
-    /** 7 -> "FWSSR7" */
+    /** 7 -> "ABCR7" */
     function receipt_no(int|string|null $id): string
     {
         return Company::receiptNo($id);
@@ -61,7 +61,7 @@ if (! function_exists('receipt_prefix')) {
 }
 
 if (! function_exists('employee_id_from')) {
-    /** "FWSS 45", "fwss45", "45" -> 45; anything else -> null */
+    /** "ABC 45", "abc45", "45" -> 45; anything else -> null */
     function employee_id_from(?string $value): ?int
     {
         return Company::idFrom($value, 'employee');

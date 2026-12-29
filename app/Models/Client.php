@@ -57,6 +57,7 @@ class Client extends Model
 
     protected $casts = [
         'auto_apply_credit' => 'boolean',
+        'payment_reminders' => 'boolean',
         'start_date' => 'date',
         'status_date' => 'date',
         'coll_date' => 'date',

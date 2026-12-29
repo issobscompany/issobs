@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * A request to a module's controller needs one of the permissions RoutePermission names
- * for it (signed-in users only; guests are left to the "auth" middleware).
+ * for it (signed-in users only; strangers are stopped earlier by RequireLogin).
  *
  * In "log" mode (the default, config/access.php) nobody is refused: a refusal that would
  * happen is counted in access_denials instead, so the role grants can be put right before

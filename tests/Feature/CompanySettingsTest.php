@@ -75,8 +75,9 @@ class CompanySettingsTest extends TestCase
     public function test_numbers_use_the_saved_prefixes_everywhere(): void
     {
         // Nothing saved yet: the configured fallback.
-        $this->assertSame('FWSS 45', employee_no(45));
-        $this->assertSame('FWSSi12', invoice_no(12));
+        $this->assertSame('EMP 45', employee_no(45));
+        $this->assertSame('INV12', invoice_no(12));
+        $this->assertSame('REC7', receipt_no(7));
 
         $fm = $this->user('Accounts', 'Finance Manager');
         $this->actingAs($fm)->put(route('company.settings.update'), $this->form())->assertRedirect(route('company.settings'));
@@ -120,11 +121,11 @@ class CompanySettingsTest extends TestCase
         foreach (['ACM 45', 'acm45', ' 45 ', '#45'] as $typed) {
             $this->assertSame(45, employee_id_from($typed), $typed);
         }
-        $this->assertNull(employee_id_from('FWSS 45'), "another company's number is not ours");
+        $this->assertNull(employee_id_from('ABC 45'), "another company's number is not ours");
         $this->assertNull(employee_id_from('Kofi 45'));
         $this->assertTrue(Company::looksLikeAnyId('ACMR45'));
         $this->assertTrue(Company::looksLikeAnyId('acmi 12'));
-        $this->assertFalse(Company::looksLikeAnyId('FWSSR45'));
+        $this->assertFalse(Company::looksLikeAnyId('ABCR45'));
     }
 
     public function test_a_prefix_is_locked_once_a_document_carries_it(): void
@@ -171,29 +172,29 @@ class CompanySettingsTest extends TestCase
         $fm = $this->user('Accounts', 'Invoice'); // makes invoices, receipts and employees
 
         foreach (['invoice.create', 'receipt.multi.create', 'employees.create', 'employees.import'] as $route) {
-            $this->actingAs($fm)->get(route($route))->assertRedirect(route('company.settings'));
+            $this->actingAs($fm)->get(route($route))->assertRedirect(route('home'))->assertSessionHas('warning'); // may not open the settings
         }
         $settings = $this->user('Accounts', 'Finance Manager'); // saves the company settings
         $this->actingAs($settings)->get(route('company.settings'))->assertOk()->assertSee('First, choose the document prefixes');
+        $this->actingAs($settings)->get(route('invoice.create'))->assertRedirect(route('company.settings'));
 
         $this->actingAs($settings)->put(route('company.settings.update'), $this->form())->assertSessionHasNoErrors();
         $this->actingAs($fm)->get(route('employees.import'))->assertOk();
     }
 
-    public function test_the_first_company_keeps_what_it_has_always_printed(): void
+    /** The settings migration never writes a company's details, and leaves saved ones alone. */
+    public function test_the_settings_migration_carries_no_company_details(): void
     {
-        // An install that already has data when the settings table arrives.
         DB::table('company_settings')->delete();
         $this->row('clients', ['name' => 'Bank', 'field_id' => 1, 'status' => 'Active']);
         $migration = require database_path('migrations/2026_12_02_090000_create_company_settings_table.php');
         $migration->up();
-        Company::flush();
+        $this->assertSame(0, DB::table('company_settings')->count());
 
-        $this->assertSame('FWSS 45', employee_no(45));
-        $this->assertSame('FWSSi12', invoice_no(12));
-        $this->assertSame('FWSSR7', receipt_no(7));
-        $this->assertSame('FIRST WATCH SECURITY SERVICE LIMITED', company('legal_name'));
-        $this->assertTrue(Company::prefixesSaved());
+        Company::save(['legal_name' => 'ACME GUARDS LIMITED', 'employee_prefix' => 'ACM', 'prefixes_saved' => '1']);
+        $migration->up();
+        $this->assertSame('ACM 45', employee_no(45));
+        $this->assertSame('ACME GUARDS LIMITED', company('legal_name'));
     }
 
     public function test_a_new_install_starts_with_no_company_details(): void

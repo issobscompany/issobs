@@ -3,95 +3,40 @@
 namespace Database\Seeders;
 
 use App\Models\ExpenseType;
-use App\Models\Field;
 use Illuminate\Database\Seeder;
 
+/**
+ * A starting list of expense types for a security company (optional):
+ *
+ *   php artisan db:seed --class=ExpenseTypeSeeder
+ *
+ * Adds only the names that are missing, so it is safe to re-run. It creates no offices:
+ * which office usually uses a type is set on Setup › Expense types.
+ */
 class ExpenseTypeSeeder extends Seeder
 {
-    /**
-     * NOTE: adjust the field name strings below ('Accra', 'Tema', 'Botwe',
-     * 'Koforidua', 'Takoradi', 'Kumasi') to exactly match the `name` values already
-     * in your `fields` table before running. Uses firstOrCreate so this is safe
-     * to re-run.
-     */
+    public const TYPES = [
+        'Accident Car', 'Background Checks', 'Bank Charges', 'Capital Expense on Office Rent', 'Cleaning & Sanitation',
+        'Communication', 'Couriers & Deliveries Charges', 'Directors Loan', 'Donation',
+        'Education Support, Training & Capacity Building', 'Enterprise & Business Promotion', 'Equipment Repairs',
+        'Fees', 'Fixtures & Fittings', 'Fuel', 'Funeral Expenses', 'General Expenses', 'Gun Documentation', 'Imprest',
+        'Insurance', 'Internet & Postpaid', 'IOU', 'License & Registration', 'Light & Heat', 'Loan', 'Loan for Phone',
+        'Lubricant', 'Meal', 'Medicals', 'MoMo Charges', 'Motor Repairs', 'Office Equipment', 'Office Expense',
+        'Office MoMo', 'Orientation', 'Overtime', 'PAYE - Tax', 'Print & Stationery', 'Recruitment', 'Rent',
+        'Repairs of Office Building', 'Salary', 'Salary Advance', 'Scouting', 'Software', 'SSNIT', 'T&T Allowance',
+        'Theft', 'Transport', 'Uniform & Logistics', 'Utilities', 'Vehicle', 'Vehicle Expense',
+        'Vehicle Repairs & Maintenance', 'Water', 'Website', 'Welfare',
+    ];
+
+    public const ACCOMMODATION = ['Hostel Expense'];
+
     public function run(): void
     {
-        $fields = collect(['Accra', 'Tema', 'Botwe', 'Koforidua', 'Takoradi', 'Kumasi'])
-            ->mapWithKeys(fn ($name) => [$name => Field::firstOrCreate(['name' => $name])]);
-
-        // ---- Types head office uses. One type per name for every office; the pivot says who usually uses it. ----
-        $corporate = [
-            'Office Expense', 'Rent', 'Loan', 'Salary', 'Repairs of Office Building',
-            'Loan for Phone', 'Enterprise & Business Promotion', 'Print & Stationery',
-            'Light & Heat', 'Communication', 'Bank Charges', 'Utilities',
-            'Internet & Postpaid', 'Medicals', 'Office Equipment', 'Uniform & Logistics',
-            'Cleaning & Sanitation', 'CEO Miscellaneous', 'Transport', 'Equipment Repairs',
-            'Fixtures & Fittings', 'Office MoMo', 'Water', 'Salary Advance',
-            'Gun Documentation', 'Couriers & Deliveries Charges',
-            'Capital Expense on Office Rent', 'Background Checks', 'Orientation', 'Theft',
-            'Education Support, Training & Capacity Building', 'Donation', 'Scouting',
-            'T&T Allowance', 'Meal', 'IOU', 'Welfare', 'Website', 'Metropolitan Office',
-            'Recruitment', 'SSNIT', 'Software', 'Fees', 'Funeral Expenses',
-            'General Expenses', 'PAYE - Tax', 'Directors Loan', 'MoMo Charges',
-            'License & Registration', 'Insurance',
-        ];
-
-        foreach ($corporate as $name) {
-            $type = ExpenseType::named($name);
-            $type->fields()->syncWithoutDetaching([$fields['Accra']->id]);
+        foreach (self::TYPES as $name) {
+            ExpenseType::named($name);
         }
-
-        // ---- Types the offices use: canonical name => offices that use it ----
-        // Office-name prefixes from the source doc (e.g. "Tema Vehicle Repairs &
-        // Maintenance", "Kuamsi Vehicle Repairs & Maintenance") are stripped here;
-        // the office is tracked via the field_expense_type pivot instead. This also
-        // silently fixes the "Kuamsi" -> "Kumasi" typo in the source document.
-        $fieldTypes = [
-            'Vehicle Repairs & Maintenance' => ['Tema', 'Kumasi', 'Botwe', 'Koforidua', 'Takoradi'],
-            'Overtime'                      => ['Tema', 'Kumasi', 'Botwe', 'Takoradi'],
-            'Imprest'                       => ['Tema', 'Kumasi', 'Botwe', 'Koforidua', 'Takoradi'],
-            'Accident Car'                  => ['Tema', 'Kumasi'],
-            'Vehicle'                       => ['Tema', 'Kumasi'],
-            'Vehicle Expense'               => ['Tema', 'Kumasi'],
-            'Motor Repairs'                 => ['Tema', 'Kumasi'],
-            'Fuel'                          => ['Tema', 'Kumasi', 'Botwe', 'Koforidua', 'Takoradi'],
-            'Lubricant'                     => ['Tema', 'Kumasi', 'Botwe', 'Koforidua', 'Takoradi'],
-            'Water'                         => ['Tema', 'Kumasi', 'Botwe', 'Koforidua', 'Takoradi'],
-            'Salary'                        => ['Tema', 'Kumasi'],
-            'Salary Advance'                => ['Botwe', 'Koforidua', 'Takoradi'],
-            'Donation'                      => ['Tema', 'Kumasi'],
-            'T&T Allowance'                 => ['Tema', 'Kumasi', 'Botwe', 'Koforidua', 'Takoradi'],
-            'Print & Stationery'            => ['Tema', 'Kumasi', 'Botwe', 'Koforidua', 'Takoradi'],
-            'Internet & Postpaid'           => ['Botwe', 'Koforidua', 'Takoradi'],
-        ];
-
-        foreach ($fieldTypes as $name => $officeNames) {
-            $type = ExpenseType::named($name);
-            $type->fields()->syncWithoutDetaching(
-                collect($officeNames)->map(fn ($n) => $fields[$n]->id)
-            );
-        }
-
-        // ---- Accommodation / hostel types (cross-cutting, flagged) ----
-        $hostels = [
-            'Mataheko Hostel'                       => [],                 // Accra-area, not tied to a field unit in the source doc
-            'Asylum Down Hostel'                    => [],
-            'Adabraka Hostel'                       => [],
-            'Hostel Expense'                        => [],
-            'Kumasi Hostel'                          => ['Kumasi'],
-            'Koforidua Hostel'                       => ['Koforidua'],
-            'Botwe Hostel (Communication)'   => ['Botwe'],
-        ];
-
-        foreach ($hostels as $name => $officeNames) {
-            $type = ExpenseType::named($name);
-            $type->update(['is_accommodation' => true]);
-
-            if (! empty($officeNames)) {
-                $type->fields()->syncWithoutDetaching(
-                    collect($officeNames)->map(fn ($n) => $fields[$n]->id)
-                );
-            }
+        foreach (self::ACCOMMODATION as $name) {
+            ExpenseType::named($name)->update(['is_accommodation' => true]);
         }
     }
 }

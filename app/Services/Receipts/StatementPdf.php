@@ -16,12 +16,18 @@ class StatementPdf
 
     public function render(array $statement): ?string
     {
+        return $this->fromHtml(fn () => view('clients.statement_pdf', ['statement' => $statement])->render());
+    }
+
+    /** Any of our documents as an A4 PDF, or null when dompdf is not installed. @param \Closure(): string $html */
+    public function fromHtml(\Closure $html): ?string
+    {
         if (! self::available()) {
             return null;
         }
 
         $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans']);
-        $dompdf->loadHtml(view('clients.statement_pdf', ['statement' => $statement])->render(), 'UTF-8');
+        $dompdf->loadHtml($html(), 'UTF-8');
         $dompdf->setPaper('A4', 'portrait');
         $dompdf->render();
 

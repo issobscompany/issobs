@@ -69,7 +69,6 @@ return [
         'billing',
         'billing/*',
         'sendMoneyCallback',       // Hubtel salary payout callbacks for money already sent
-        'api/webhook-endpoint',
     ],
 
     // Old routes that change data through a plain link (GET). Blocked while locked,

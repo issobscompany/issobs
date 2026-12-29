@@ -38,7 +38,8 @@ Route::get('/', function () {
     return view('auth.login');
 });
 
-Auth::routes();
+// Self sign-up is off unless ALLOW_REGISTRATION=true (config/access.php).
+Auth::routes(['register' => (bool) config('access.registration')]);
 
 Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
 Route::get('dashboard/{board}', [App\Http\Controllers\DashboardController::class, 'show'])
@@ -94,6 +95,14 @@ Route::get('clientStatement/{client}', [ClientController::class, 'statementOfAcc
 Route::post('clientStatement/{client}/email', [\App\Http\Controllers\ClientAccountController::class, 'email'])->name('client.statement.email');
 Route::get('clientStatement/{client}/pdf', [\App\Http\Controllers\ClientAccountController::class, 'pdf'])->name('client.statement.pdf');
 Route::get('receivables/aged', [\App\Http\Controllers\ClientAccountController::class, 'aged'])->name('receivables.aged');
+// Payment reminders and the proof behind an invoice (docs/getting-paid.md).
+Route::get('receivables/reminders', [\App\Http\Controllers\PaymentReminderController::class, 'index'])->name('reminders.index');
+Route::post('receivables/reminders', [\App\Http\Controllers\PaymentReminderController::class, 'settings'])->name('reminders.settings');
+Route::post('receivables/reminders/{client}/toggle', [\App\Http\Controllers\PaymentReminderController::class, 'toggle'])->whereNumber('client')->name('reminders.toggle');
+Route::post('receivables/reminders/{client}/whatsapp', [\App\Http\Controllers\PaymentReminderController::class, 'whatsapp'])->whereNumber('client')->name('reminders.whatsapp');
+Route::get('invoice/{invoice}/proof-pack', [\App\Http\Controllers\ProofPackController::class, 'show'])->whereNumber('invoice')->name('invoice.proof');
+Route::get('invoice/{invoice}/proof-pack/pdf', [\App\Http\Controllers\ProofPackController::class, 'pdf'])->whereNumber('invoice')->name('invoice.proof.pdf');
+Route::post('invoice/{invoice}/proof-pack/email', [\App\Http\Controllers\ProofPackController::class, 'email'])->whereNumber('invoice')->name('invoice.proof.email');
 Route::get('receivables/aged/{client}', [\App\Http\Controllers\ClientAccountController::class, 'agedClient'])->name('receivables.aged.client');
 Route::get('clientAttachGuards/{id}', [ClientController::class, 'clientAttachGuards']);
 Route::post('client/{client}/attach-employees', [ClientController::class, 'attachEmployees'])->name('client.attachEmployees');
@@ -123,7 +132,7 @@ Route::post('attendance/{client}/token', [AttendanceController::class, 'regenera
 Route::post('attendance/{client}/pins', [AttendanceController::class, 'issuePins'])->whereNumber('client')->name('attendance.pins');
 Route::post('attendance/{client}/guard/{employee}/pin', [AttendanceController::class, 'resetPin'])->whereNumber(['client', 'employee'])->name('attendance.pin');
 Route::post('attendance/{client}/guard/{employee}/forget-phone', [AttendanceController::class, 'forgetPhone'])->whereNumber(['client', 'employee'])->name('attendance.forgetPhone');
-// The page the QR poster opens: no login (FWSS number + PIN), no CSRF (no session is used).
+// The page the QR poster opens: no login (ABC number + PIN), no CSRF (no session is used).
 Route::get('attend/{token}', [AttendanceScanController::class, 'show'])->middleware('throttle:60,1')->name('attend.show');
 Route::post('attend/{token}', [AttendanceScanController::class, 'store'])->middleware('throttle:20,1')
     ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, VerifyCsrfToken::class])->name('attend.store');

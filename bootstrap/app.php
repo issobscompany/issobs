@@ -19,6 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
             before: \Illuminate\Routing\Middleware\SubstituteBindings::class,
             prepend: \App\Http\Middleware\SaveFormOnce::class,
         );
+        // Every web page needs a signed-in user unless config('access.public') lists it. Runs before
+        // records are looked up, so a stranger cannot tell which ids exist.
+        $middleware->appendToGroup('web', \App\Http\Middleware\RequireLogin::class);
+        $middleware->prependToPriorityList(
+            before: \App\Http\Middleware\SaveFormOnce::class,
+            prepend: \App\Http\Middleware\RequireLogin::class,
+        );
         // Subscription more than 30 days overdue: read-only (GET only). See docs/subscription.md.
         $middleware->appendToGroup('web', \App\Http\Middleware\ReadOnlyWhenUnpaid::class);
         $middleware->appendToGroup('api', \App\Http\Middleware\ReadOnlyWhenUnpaid::class);
@@ -34,5 +41,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // $middleware->redirectUsersTo('/');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // A mistyped month or date ("20278-01") goes back to the form with a message; it is not a
+        // server error and is not logged as one (App\Support\BadDateInput).
+        $exceptions->dontReportWhen(fn (\Throwable $e) => \App\Support\BadDateInput::find($e, request()) !== null);
+        $exceptions->render(function (\Throwable $e, \Illuminate\Http\Request $request) {
+            $value = \App\Support\BadDateInput::find($e, $request);
+
+            return $value === null ? null : \App\Support\BadDateInput::response($value, $request);
+        });
     })->create();

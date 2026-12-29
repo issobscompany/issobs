@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
- * A guard scanned the QR poster at a client's site and entered FWSS number + PIN.
+ * A guard scanned the QR poster at a client's site and entered ABC number + PIN.
  *
  * The QR proves which site's poster was scanned, not who scanned it or where
  * they are standing, so the scan is checked against what we know:
@@ -189,7 +189,7 @@ class ScanRecorder
                 'message' => "Thank you {$first}. You are signed in: {$when}, {$at->format('H:i')}."];
     }
 
-    /** "FWSS 45", "fwss45", "45" -> 45 (same rule as the employee import). */
+    /** "ABC 45", "abc45", "45" -> 45 (same rule as the employee import). */
     public static function employeeId(?string $value): ?int
     {
         return \App\Support\Company::idFrom($value, 'employee') ?: null;

@@ -16,7 +16,7 @@ class DatabaseSeeder extends Seeder
     {
         // What every install needs: the standard departments and roles (with their keys),
         // then their default permissions (docs/organisation.md, docs/access-control.md).
-        // (ExpenseTypeSeeder is First Watch's own offices and expense types: run it by name there.)
+        // (ExpenseTypeSeeder is an optional starting list of expense types: run it by name.)
         $this->call([OrganisationSeeder::class, AccessSeeder::class]);
 
         // Sample clients only on a developer's machine, never on a company's install.

@@ -13,7 +13,7 @@
 | Other | not a bank — stays in Collections | — |
 
 * Every bank ledger line now says how the money arrived (`channel`: `cheque`, `transfer`, `deposit`, `momo_charge`, `expense`) and
-  carries a narration ("Cheque received — receipt FWSSR123 (ref CHQ-9)"), shown under *Accounts › Banks*.
+  carries a narration ("Cheque received — receipt ABCR123 (ref CHQ-9)"), shown under *Accounts › Banks*.
 * Editing a receipt's cheque/transfer amount or bank adds a **reversal line** and a new posting; deleting the receipt
   adds a reversal. Nothing is ever deleted from the bank ledger.
 * Bank Deposit only lists what still has to be carried to the bank: **cash** and **MoMo**, plus cheques received
@@ -200,8 +200,8 @@ credit; credit applied to September; 200 transfer. Truth: invoiced 1,500, receiv
 
 | Old statement row | Credit shown | Should be |
 |---|---|---|
-| Receipt FWSSR1 → August invoice | 1,300 | 1,300 |
-| Credit from FWSSR1 applied to September | **1,300 again** | nothing new — the money was already counted |
+| Receipt ABCR1 → August invoice | 1,300 | 1,300 |
+| Credit from ABCR1 applied to September | **1,300 again** | nothing new — the money was already counted |
 | Transfer 200 | 200 | 200 |
 | **Final balance** | **1,300** (looks owed) | **0** |
 
@@ -298,8 +298,8 @@ invoice's total re-derives its status and posts the correction.
 
 | Line | Money in | Money out | Narration |
 |---|---|---|---|
-| `deposit` | 800.00 | | Deposit slip 1234 of 20 Oct 2026 — cash 500.00 + MoMo 300.00 (slip 797.00 after MoMo charge) · receipts FWSSR… |
-| `MoMo charge` | | 3.00 | MoMo withdrawal charge slip 1234 of 20 Oct 2026 — on MoMo 300.00 withdrawn for deposit #… · receipt FWSSR… |
+| `deposit` | 800.00 | | Deposit slip 1234 of 20 Oct 2026 — cash 500.00 + MoMo 300.00 (slip 797.00 after MoMo charge) · receipts ABCR… |
+| `MoMo charge` | | 3.00 | MoMo withdrawal charge slip 1234 of 20 Oct 2026 — on MoMo 300.00 withdrawn for deposit #… · receipt ABCR… |
 
 The bank balance moves by **797.00 — exactly the slip**. The charge is its own debit line, labelled *MoMo charge*, so it
 can be found, filtered and totalled.
@@ -608,7 +608,7 @@ account, like a bank:
 
 **At the receipt.** When MoMo is ticked, "PAID INTO (OUR MOMO WALLET)" picks the wallet (the only
 wallet is chosen automatically). Saving the receipt credits the wallet at once
-("MoMo received — receipt FWSSR…", channel `momo`), the same way cheques and transfers go
+("MoMo received — receipt ABCR…", channel `momo`), the same way cheques and transfers go
 straight into their bank. Editing the receipt re-posts the difference; voiding it takes the MoMo
 back out. Once a wallet exists, a MoMo receipt must name it.
 

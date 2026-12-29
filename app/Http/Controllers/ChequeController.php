@@ -21,6 +21,7 @@ class ChequeController extends Controller
 {
     public function __construct(private ChequeBook $book)
     {
+        $this->middleware('auth');
     }
 
     public function index(Request $request)

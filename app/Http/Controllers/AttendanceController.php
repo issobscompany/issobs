@@ -19,6 +19,7 @@ use App\Support\Attendance\ShiftPlans;
 use App\Support\Attendance\SheetMarker;
 use App\Support\Attendance\StaffingMonth;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -322,15 +323,23 @@ class AttendanceController extends Controller
             return response()->json(['message' => 'This guard signed in here for that shift, so they weren\'t moved.'], 422);
         }
 
-        DB::transaction(function () use ($existing, $guard, $client, $to, $date, $data) {
-            $existing?->delete();   // e.g. an absence marked here before the move was known
-            Attendance::create([
-                'client_id' => $to->id, 'moved_from_client_id' => $client->id,
-                'employee_id' => $guard->id, 'work_date' => $date->toDateString(), 'shift' => $data['shift'],
-                'status' => Attendance::PRESENT, 'reason' => 'Present', 'source' => 'manual', 'marked_by' => Auth::id(),
-                'note' => 'Moved from ' . ($client->business_name ?: $client->name) . ' for the shift',
-            ]);
-        });
+        try {
+            DB::transaction(function () use ($existing, $guard, $client, $to, $date, $data) {
+                $existing?->delete();   // e.g. an absence marked here before the move was known
+                Attendance::create([
+                    'client_id' => $to->id, 'moved_from_client_id' => $client->id,
+                    'employee_id' => $guard->id, 'work_date' => $date->toDateString(), 'shift' => $data['shift'],
+                    'status' => Attendance::PRESENT, 'reason' => 'Present', 'source' => 'manual', 'marked_by' => Auth::id(),
+                    'note' => 'Moved from ' . ($client->business_name ?: $client->name) . ' for the shift',
+                ]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Marked by someone else (or a double tap) at the same moment. The same move is fine.
+            $now = Attendance::slot((int) $guard->id, $date->toDateString(), $data['shift'], true);
+            if (! $now || (int) $now->client_id !== (int) $to->id || (int) $now->moved_from_client_id !== (int) $client->id) {
+                return response()->json(['message' => 'Someone else has just marked this guard for that shift. Reload the sheet and check it.'], 422);
+            }
+        }
 
         return response()->json(['ok' => true, 'to' => $to->business_name ?: $to->name]);
     }
@@ -402,12 +411,16 @@ class AttendanceController extends Controller
                     $open = isset($have[$date]) && OwnShift::openShift($have[$date], $guard->attendance_shift);
                     $fill = $overtimeOnly ? $open && OwnShift::started($client->id, $date, $guard->attendance_shift) : $open || ! isset($have[$date]);
                     if ($fill && isset($here[$d->day])) {
-                        Attendance::create([
-                            'client_id' => $client->id, 'employee_id' => $guard->id,
-                            'work_date' => $date, 'shift' => $guard->attendance_shift,
-                            'status' => Attendance::PRESENT, 'source' => 'manual', 'marked_by' => Auth::id(),
-                        ]);
-                        $added++;
+                        try {
+                            Attendance::create([
+                                'client_id' => $client->id, 'employee_id' => $guard->id,
+                                'work_date' => $date, 'shift' => $guard->attendance_shift,
+                                'status' => Attendance::PRESENT, 'source' => 'manual', 'marked_by' => Auth::id(),
+                            ]);
+                            $added++;
+                        } catch (UniqueConstraintViolationException) {
+                            // Marked by someone else while we were filling: not blank any more, left as it is.
+                        }
                     }
                 }
             }
@@ -572,7 +585,7 @@ class AttendanceController extends Controller
     {
         $this->authorizeClient($client);
         $data = $request->validate([
-            'employee' => ['required', 'string', 'max:30'],   // id, an employee number ("FWSS 45") or the ID-card QR text "ISSOBS-GUARD:45"
+            'employee' => ['required', 'string', 'max:30'],   // id, an employee number ("ABC 45") or the ID-card QR text "ISSOBS-GUARD:45"
             'date' => ['required', 'date_format:Y-m-d'],
             'shift' => ['required', Rule::in(Attendance::SHIFTS)],
             'status' => ['required', Rule::in([Attendance::PRESENT, Attendance::ABSENT])],

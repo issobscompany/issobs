@@ -45,16 +45,6 @@ final class Organisation
         Role::RIDER => ['Rider', ['Dispatch Rider'], Department::OPERATIONS],
     ];
 
-    /**
-     * What First Watch's code used to hard-code, by ID, before keys (December 2026). The
-     * roles:keys command checks that the keys on those IDs match, so the routing that the
-     * IDs drove (who approves new employees, clients and receipts) is unchanged.
-     */
-    public const FIRST_WATCH_IDS = [
-        'departments' => [1 => Department::ACCOUNTS, 3 => Department::GUEST, 4 => Department::HR, 6 => Department::OPERATIONS, 7 => Department::ADMINISTRATION],
-        'roles' => [1 => Role::INVOICE_OFFICER, 2 => Role::FINANCE_MANAGER, 3 => Role::MANAGER, 7 => Role::GUARD, 27 => Role::ADMIN_ASSISTANT],
-    ];
-
     /** Lower case, single spaces: "  FINANCE  manager " == "finance manager". */
     public static function normalise(?string $name): string
     {
@@ -130,27 +120,19 @@ final class Organisation
     }
 
     /**
-     * Every standard key and which row has it. With $firstWatch (that install only: at any
-     * other company the old IDs mean nothing), also whether the IDs the old code hard-coded
-     * still carry the same keys.
+     * Every standard key and which row has it.
      *
-     * @return list<array{kind: string, key: string, name: string, id: ?int, row_name: ?string, problem: ?string, serious: bool}>
+     * @return list<array{kind: string, key: string, name: string, id: ?int, row_name: ?string, problem: ?string}>
      */
-    public static function report(bool $firstWatch = false): array
+    public static function report(): array
     {
         $out = [];
         foreach (['departments' => [Department::class, self::DEPARTMENTS], 'roles' => [Role::class, self::ROLES]] as $kind => [$model, $catalogue]) {
             $byKey = $model::whereNotNull('key')->get(['id', 'name', 'key'])->keyBy('key');
-            $legacy = array_flip(self::FIRST_WATCH_IDS[$kind]);
             foreach ($catalogue as $key => $entry) {
                 $row = $byKey->get($key);
-                $problem = $row ? null : 'not at this install (php artisan roles:keys --standard adds it)';
-                $serious = false;
-                if ($firstWatch && isset($legacy[$key]) && (! $row || (int) $row->id !== $legacy[$key])) {
-                    $problem = "the old code used ID {$legacy[$key]} for this; " . ($row ? "the key is on ID {$row->id}" : 'no row has the key');
-                    $serious = true;
-                }
-                $out[] = ['kind' => Str::singular($kind), 'key' => $key, 'name' => $entry[0], 'id' => $row?->id, 'row_name' => $row?->name, 'problem' => $problem, 'serious' => $serious];
+                $out[] = ['kind' => Str::singular($kind), 'key' => $key, 'name' => $entry[0], 'id' => $row?->id, 'row_name' => $row?->name,
+                    'problem' => $row ? null : 'not at this install (php artisan roles:keys --standard adds it)'];
             }
         }
 

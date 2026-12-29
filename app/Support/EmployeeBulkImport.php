@@ -389,7 +389,7 @@ class EmployeeBulkImport
         ];
     }
 
-    /** "FWSS 45", "fwss45", "45" -> 45 (the company's own employee prefix) */
+    /** "ABC 45", "abc45", "45" -> 45 (the company's own employee prefix) */
     public static function parseEmployeeId(?string $value): ?int
     {
         return \App\Support\Company::idFrom($value, 'employee');

@@ -6,6 +6,7 @@ use App\Models\Attendance;
 use App\Models\employee;
 use App\Models\Overtime;
 use App\Models\OvertimeAttendanceLink;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -180,7 +181,7 @@ class OvertimeAttendanceSync
             && ($link->state === 'offduty') === ! empty($t['virtual']);
     }
 
-    private static function apply(Overtime $o, string $role, array $t, ?OvertimeAttendanceLink $link): void
+    private static function apply(Overtime $o, string $role, array $t, ?OvertimeAttendanceLink $link, bool $latest = false): void
     {
         $base = ['overtime_id' => $o->id, 'role' => $role, 'employee_id' => $t['employee_id'], 'client_id' => $t['client_id'],
             'work_date' => $t['date'], 'shift' => $t['shift']];
@@ -230,7 +231,7 @@ class OvertimeAttendanceSync
             return;
         }
 
-        $existing = Attendance::where('employee_id', $t['employee_id'])->where('work_date', $t['date'])->where('shift', $t['shift'])->first();
+        $existing = Attendance::slot((int) $t['employee_id'], $t['date'], $t['shift'], $latest);
 
         if ($existing) {
             if ($existing->overtime_id && (int) $existing->overtime_id !== (int) $o->id) {
@@ -267,7 +268,17 @@ class OvertimeAttendanceSync
             return;
         }
 
-        $row = Attendance::create($values + ['employee_id' => $t['employee_id'], 'work_date' => $t['date'], 'shift' => $t['shift']]);
+        try {
+            $row = Attendance::create($values + ['employee_id' => $t['employee_id'], 'work_date' => $t['date'], 'shift' => $t['shift']]);
+        } catch (UniqueConstraintViolationException $e) {
+            if ($latest) {
+                throw $e;
+            }
+            // The shift was marked by someone else a moment ago: apply the entry to that row.
+            self::apply($o, $role, $t, $link, true);
+
+            return;
+        }
         self::saveLink($link, $base + ['state' => 'linked', 'attendance_id' => $row->id, 'previous' => null, 'message' => self::movedMessage($t)]);
     }
 

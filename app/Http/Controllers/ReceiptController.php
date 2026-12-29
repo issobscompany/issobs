@@ -393,7 +393,7 @@ class ReceiptController extends Controller
                         $this->whereDateMatches($w, 'invoices.invoice_month', $globalSearch);
                     });
  
-                // Only treat it as an id when it looks like one ("45", or a document number such as "FWSSR45").
+                // Only treat it as an id when it looks like one ("45", or a document number such as "ABCR45").
                 if (\App\Support\Company::looksLikeAnyId($globalSearch)) {
                     $q->orWhere('receipts.id', 'like', '%' . preg_replace('/\D/', '', $globalSearch) . '%');
                 }

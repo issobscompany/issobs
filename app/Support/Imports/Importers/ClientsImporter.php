@@ -65,7 +65,7 @@ class ClientsImporter extends SpreadsheetImporter
             new Column('phone_number1', 'Phone 2', false, 'text', 15, 'Another number, 10 digits.', ''),
             new Column('email', 'Email', false, 'text', 26, 'Where statements of account are sent.', 'accounts@client.com'),
             new Column('address', 'Address', false, 'text', 26, 'Postal or street address.', 'P.O. Box 1, Accra'),
-            new Column('gps', 'GPS address', false, 'text', 16, 'Ghana Post GPS, e.g. GA-105-4850.', 'GT-012-3456'),
+            new Column('gps', 'GPS address', false, 'text', 16, 'Ghana Post GPS, e.g. GA-123-4567.', 'GT-012-3456'),
             new Column('rate', 'Rate (GH₵)', true, 'money', 14, 'The contract rate, as on the Add client form (at least 1,000).', '12,500.00'),
             new Column('day_guards', 'Day guards', true, 'number', 11, 'Guards needed on the day shift.', '2'),
             new Column('night_guards', 'Night guards', true, 'number', 11, 'Guards needed on the night shift.', '2'),

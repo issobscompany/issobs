@@ -6,6 +6,7 @@ use App\Models\Attendance;
 use App\Models\Client;
 use App\Models\employee;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,6 +23,17 @@ final class SheetMarker
      * @return string|null  why it was refused; null = saved
      */
     public static function mark(Client $client, employee $guard, Carbon $date, string $shift, string $status, ?int $userId, ?string $note = null, bool $notMoved = false): ?string
+    {
+        try {
+            return self::attempt($client, $guard, $date, $shift, $status, $userId, $note, $notMoved, false);
+        } catch (UniqueConstraintViolationException) {
+            // The same shift was saved by someone else (or a double tap) between our check and our
+            // save. Look again: now it is a change to that row, or a refusal if it is elsewhere.
+            return self::attempt($client, $guard, $date, $shift, $status, $userId, $note, $notMoved, true);
+        }
+    }
+
+    private static function attempt(Client $client, employee $guard, Carbon $date, string $shift, string $status, ?int $userId, ?string $note, bool $notMoved, bool $latest): ?string
     {
         $day = $date->toDateString();
         if ($status === Attendance::PENDING) {
@@ -47,7 +59,7 @@ final class SheetMarker
                 . ($name ? ' (posted at ' . $name . ': mark them on that sheet, or use Move for a shift here).' : '.');
         }
 
-        $existing = Attendance::where('employee_id', $guard->id)->where('work_date', $day)->where('shift', $shift)->first();
+        $existing = Attendance::slot((int) $guard->id, $day, $shift, $latest);
         if ($existing?->overtime_id) {
             return 'This shift comes from overtime entry #' . $existing->overtime_id . '. Change or delete the overtime entry instead.';
         }

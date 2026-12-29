@@ -34,9 +34,9 @@ return [
         'momo_number' => '',
         'momo_name' => '',
         'logo' => '',
-        'employee_prefix' => env('COMPANY_EMPLOYEE_PREFIX', 'FWSS'),
-        'invoice_prefix' => env('COMPANY_INVOICE_PREFIX', 'FWSSi'),
-        'receipt_prefix' => env('COMPANY_RECEIPT_PREFIX', 'FWSSR'),
+        'employee_prefix' => env('COMPANY_EMPLOYEE_PREFIX', 'EMP'),
+        'invoice_prefix' => env('COMPANY_INVOICE_PREFIX', 'INV'),
+        'receipt_prefix' => env('COMPANY_RECEIPT_PREFIX', 'REC'),
         'cutover_date' => '',
     ],
 

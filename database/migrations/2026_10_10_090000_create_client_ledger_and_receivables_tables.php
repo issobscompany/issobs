@@ -53,7 +53,7 @@ return new class extends Migration
         if (! Schema::hasTable('receipt_voids')) {
         Schema::create('receipt_voids', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('receipt_id')->index();     // the number it had (FWSSR…)
+            $table->unsignedBigInteger('receipt_id')->index();     // the number it had (ABCR…)
             $table->unsignedBigInteger('client_id')->nullable()->index();
             $table->decimal('amount', 15, 2)->default(0);           // money received on it
             $table->string('reason', 500);

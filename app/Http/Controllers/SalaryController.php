@@ -170,7 +170,7 @@ class SalaryController extends Controller
 
         if ($global !== '') {
             $term = $this->likeTerm($global);
-            // Match IDs only when the input looks like one ("45", "FWSS 45", "#45"), not digits inside names.
+            // Match IDs only when the input looks like one ("45", "ABC 45", "#45"), not digits inside names.
             $digits = \App\Support\Company::looksLikeId($global, 'employee') ? preg_replace('/\D/', '', $global) : '';
             $query->where(function ($q) use ($term, $digits) {
                 if ($digits !== '') {
@@ -571,7 +571,7 @@ class SalaryController extends Controller
         $global = trim((string) $this->requestString($request, 'search.value'));
         if ($global !== '') {
             $term = $this->likeTerm($global);
-            // Match IDs only when the input looks like one ("45", "FWSS 45", "#45"), not digits inside names.
+            // Match IDs only when the input looks like one ("45", "ABC 45", "#45"), not digits inside names.
             $digits = \App\Support\Company::looksLikeId($global, 'employee') ? preg_replace('/\D/', '', $global) : '';
             $query->where(function ($q) use ($term, $digits) {
                 if ($digits !== '') {

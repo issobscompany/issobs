@@ -27,7 +27,7 @@ trait SearchesDates
     }
 
     /**
-     * Match a prefixed display id ("FWSSR45", "FWSSi12", "#45") by its digits.
+     * Match a prefixed display id ("ABCR45", "ABCi12", "#45") by its digits.
      * Input with no digits matches nothing rather than everything.
      */
     protected function whereIdMatches($query, string $column, string $input): void

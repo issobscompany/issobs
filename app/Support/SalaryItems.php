@@ -103,7 +103,7 @@ class SalaryItems
         if ($office !== null) {
             $office === 0 ? $q->whereNull('salaries.field_id') : $q->where('salaries.field_id', $office);
         }
-        // A staff number as printed ("FWSS 45") is searched by its number.
+        // A staff number as printed ("ABC 45") is searched by its number.
         $search = preg_replace('/(?<!\S)' . preg_quote(Company::employeePrefix(), '/') . '\s*(?=\d)/iu', '', $search);
         foreach (preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) as $word) {
             $like = '%' . addcslashes($word, '%_\\') . '%';
