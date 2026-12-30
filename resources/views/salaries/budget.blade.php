@@ -55,6 +55,10 @@
       <div class="card mb-3"><div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div><div class="small text-muted">Total budget</div><div class="sb-big">GH₵ {{ $money($total) }}</div></div>
           <div class="small text-muted">{{ $salaries->count() }} {{ $salaries->count() === 1 ? 'guard' : 'guards' }}</div>
+          <div class="ms-auto text-end" id="sbAfter"><div class="small text-muted">Left to pay after this budget and the pay list</div>
+              <div class="sb-big">GH₵ {{ $money($after['amount']) }}</div>
+              <div class="small text-muted">{{ number_format($after['staff']) }} still to pay · Bank {{ $money($after['bank']['amount']) }} · MoMo {{ $money($after['momo']['amount']) }} ·
+                  <a href="{{ route('salary-payments.index', ['month' => $ym]) }}">see who</a></div></div>
       </div></div>
 
       <div class="row g-3 mb-3">

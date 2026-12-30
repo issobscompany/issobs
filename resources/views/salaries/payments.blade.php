@@ -95,6 +95,8 @@
       .sp-metric .split { font-size: .78rem; color: #4b5563; border-top: 1px dashed #e5e7eb; margin-top: .35rem; padding-top: .3rem; }
       .sp-metric .split span { white-space: nowrap; }
       .sp-metric.hold .v { color: #b45309; }
+      /* Five a row: total, paid, outstanding, planned, left after plan; the rest below. */
+      @media (min-width: 1200px) { #spMetrics > div { flex: 0 0 20%; max-width: 20%; } }
       .sp-table a.ppl { color: inherit; text-decoration: underline dotted; cursor: pointer; }
       #spPeopleModal tr.sp-pick { cursor: pointer; }
       #spPeopleModal tr.sp-pick:hover td { background: #f8fafc; }
@@ -193,7 +195,7 @@
       @php $budget = collect(\App\Support\SalaryFunding::CHANNELS)->map(fn ($l, $c) => ['label' => $l] + \App\Support\SalaryBudget::plan($month, $c))->filter(fn ($b) => $b['n'] > 0); @endphp
       @if($budget->isNotEmpty())
           <div class="alert alert-info py-2 small" id="spBudget"><i class="bx bx-calculator"></i> <strong>Salary budget:</strong>
-              @foreach($budget as $bg){{ $bg['label'] }} {{ $bg['n'] }} guard(s), GH₵ {{ $money($bg['amount']) }} (still to fund {{ $money($bg['to_fund']) }}){{ $loop->last ? '.' : ' · ' }}@endforeach
+              @foreach($budget as $bg){{ $bg['label'] }} still to fund GH₵ {{ $money($bg['to_fund']) }}{{ $loop->last ? '.' : ' · ' }}@endforeach
               <a href="{{ route('salary-budget.index', ['month' => $month->format('Y-m')]) }}">Open the budget</a></div>
       @endif
 
@@ -225,8 +227,31 @@
               <a class="sp-metric sp-open" data-title="Outstanding · {{ $month->format('F Y') }}" data-q="filter=outstanding">
                   <span class="go"><i class="bx bx-list-ul"></i></span>
                   <div class="label">Outstanding</div><div class="v {{ $t['outstanding'] < 0 ? 'neg' : '' }}">{{ $money($t['outstanding']) }}</div>
-                  <div class="small text-muted">not yet paid {{ $money($b['not_paid']) }}</div>
+                  <div class="small text-muted">{{ number_format($r['outstanding_staff']) }} to pay · not yet paid {{ $money($b['not_paid']) }}</div>
                   <div class="split"><span>Main <strong>{{ $money($sp['main']['outstanding']) }}</strong></span> · <span>Hold <strong>{{ $money($sp['hold']['outstanding']) }}</strong></span> · <span>Top-ups <strong>{{ $money($sp['topup']['outstanding']) }}</strong></span></div>
+              </a>
+          </div>
+          {{-- What the salary budget and the pay list will pay, and who is left after that (PaymentRuns::report()). --}}
+          @php $pl = $r['planned']; $la = $r['left_after']; @endphp
+          <div class="col-xl col-md-4 col-6">
+              <a class="sp-metric sp-open" data-title="Planned · {{ $month->format('F Y') }}" data-q="filter=outstanding" data-state="planned" id="spPlannedCard" title="In the salary budget or on a pay list, not paid yet">
+                  <span class="go"><i class="bx bx-list-ul"></i></span>
+                  <div class="label">Planned</div><div class="v">{{ $money($pl['amount']) }}</div>
+                  <div class="small text-muted">{{ number_format($pl['staff']) }} {{ $pl['staff'] === 1 ? 'guard' : 'guards' }}, not paid yet</div>
+                  <div class="split"><span>In budget <strong>{{ $money($pl['budget']['amount']) }}</strong></span> ({{ number_format($pl['budget']['staff']) }})<br>
+                      <span>Pay list <strong>{{ $money($pl['list']['amount']) }}</strong></span> ({{ number_format($pl['list']['staff']) }})<br>
+                      <span>Bank <strong>{{ $money($pl['bank']['amount']) }}</strong></span> · <span>MoMo <strong>{{ $money($pl['momo']['amount']) }}</strong></span></div>
+              </a>
+          </div>
+          <div class="col-xl col-md-4 col-6">
+              <a class="sp-metric sp-open" data-title="Left after plan · {{ $month->format('F Y') }}" data-q="filter=outstanding" data-state="not_planned" id="spLeftCard" title="Outstanding less planned: what is left to pay once the budget and the pay list are paid">
+                  <span class="go"><i class="bx bx-list-ul"></i></span>
+                  <div class="label">Left after plan</div><div class="v {{ $la['amount'] < 0 ? 'neg' : '' }}">{{ $money($la['amount']) }}</div>
+                  <div class="small text-muted">{{ number_format($la['staff']) }} still to pay</div>
+                  <div class="split">@foreach(['not_planned' => 'Not planned', 'held' => 'Hold', 'topups' => 'Top-ups', 'changed' => 'Changed after payment'] as $lk => $ll)
+                      @if($lk === 'not_planned' || $la[$lk]['staff'])<span>{{ $ll }} <strong>{{ $money($la[$lk]['amount']) }}</strong></span> ({{ number_format($la[$lk]['staff']) }})<br>@endif
+                      @endforeach
+                      <span>Bank <strong>{{ $money($la['bank']['amount']) }}</strong></span> · <span>MoMo <strong>{{ $money($la['momo']['amount']) }}</strong></span></div>
               </a>
           </div>
           <div class="col-xl col-md-4 col-6">
@@ -853,7 +878,7 @@
       // The "Filters" row (SalaryActions::filter does the same for Excel).
       function extra(p) {
           var f = state.f, s = f.state;
-          if (s && !(s === 'budget' ? p.budget : (s === 'saved' || s === 'confirmed' ? p.list === s : (s === 'paid' ? p.state === 'paid' || p.state === 'topup_paid' : p.state === s)))) { return false; }
+          if (s && !(s === 'budget' ? p.budget : (s === 'planned' || s === 'not_planned' ? (p.budget || !!p.list) === (s === 'planned') : (s === 'saved' || s === 'confirmed' ? p.list === s : (s === 'paid' ? p.state === 'paid' || p.state === 'topup_paid' : p.state === s))))) { return false; }
           if (f.priority && !(f.priority === 'flagged' ? p.priority > 0 : p.priority === (f.priority === 'urgent' ? 2 : 1))) { return false; }
           if (f.category && !(f.category === 'none' ? !p.category : p.category === f.category)) { return false; }
           if (f.invoice && (invOf(p) || {key: 'inv-noclient'}).key !== f.invoice) { return false; }
@@ -1007,7 +1032,7 @@
               + '<input type="search" class="form-control form-control-sm ms-auto" style="max-width:14rem" placeholder="Search name, ID, client" id="spPeopleSearch" value="' + esc(state.search) + '"></div>';
           if (state.more) {
               h += '<div class="d-flex flex-wrap gap-2 align-items-end mb-2" id="spFilters">'
-                  + select('state', 'Status', [['', 'All'], ['pay', 'To pay'], ['budget', 'In the budget'], ['saved', 'Pay list, saved'], ['confirmed', 'Pay list, confirmed'], ['held', 'On hold'], ['paid', 'Paid']])
+                  + select('state', 'Status', [['', 'All'], ['pay', 'To pay'], ['budget', 'In the budget'], ['planned', 'Planned (budget + pay list)'], ['not_planned', 'Not planned'], ['saved', 'Pay list, saved'], ['confirmed', 'Pay list, confirmed'], ['held', 'On hold'], ['paid', 'Paid']])
                   + select('priority', 'Pay priority', [['', 'All'], ['flagged', 'Pay first and early'], ['urgent', 'Pay first'], ['priority', 'Pay early']])
                   + select('category', 'Client category', [['', 'All'], ['Category A', 'A'], ['Category B', 'B'], ['Category C', 'C'], ['Category D', 'D'], ['none', 'No category']])
                   + select('invoice', 'Client\'s invoice', [['', invoices ? 'All' : 'Loading…'], ['inv-paid', 'Paid'], ['inv-paid_late', 'Paid late'], ['inv-part', 'Part paid'], ['inv-unpaid', 'Unpaid'], ['inv-overdue', 'Overdue'], ['inv-none', 'No invoice'], ['inv-noclient', 'No client']], !invoices)

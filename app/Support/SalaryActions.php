@@ -340,7 +340,8 @@ class SalaryActions
     {
         return $people->filter(function ($p) use ($f, $invoices) {
             return match ($f['state'] ?? '') {
-                '' => true, 'budget' => $p->budget, 'saved', 'confirmed' => $p->list === $f['state'],
+                '' => true, 'budget' => $p->budget, 'planned' => $p->budget || $p->list !== '', 'not_planned' => ! $p->budget && $p->list === '',
+                'saved', 'confirmed' => $p->list === $f['state'],
                 'paid' => in_array($p->state, ['paid', 'topup_paid'], true), default => $p->state === $f['state'],
             }
                 && match ($f['priority'] ?? '') {

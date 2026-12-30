@@ -902,6 +902,18 @@ and the payslip's other deductions); a click lists its offices and staff, with s
 half-year or year of the report. `App\Support\SalaryItems`. In place of the lower tabs of *Transactions* and the ten pages
 behind them, which are still there. `tests/Feature/PayListPaidTest.php`
 
+### Salary budget: what is left after it is paid
+
+*Payroll › Salary payments* has two cards beside Outstanding:
+
+* **Planned**: guards in the budget or on a pay list (saved or confirmed) who are not paid yet.
+* **Left after plan** = Outstanding − Planned: not planned, on hold, top-ups (they cannot be budgeted), and salaries
+  that changed after payment.
+
+Nothing is paid by planning: Paid and Outstanding only change at approval. Moving guards from the budget to the pay list
+changes neither card's total. Click a card for its staff (Filters › Status: *Planned*, *Not planned*). The budget page shows
+the same "left to pay". `SalaryBudget::planned()`, `PaymentRuns::report()['planned'|'left_after']`, `tests/Feature/SalaryPlannedTest.php`.
+
 ### Salary budget: click a bank or an office
 
 *Salary budget*: a click on a bank or a MoMo field office lists only its guards below, with their number and total; again, or

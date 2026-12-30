@@ -45,6 +45,7 @@ class SalaryBudgetController extends Controller
             'info' => SalaryBudget::info($salaries),
             'groups' => SalaryBudget::groups($salaries),
             'plans' => $plans,
+            'after' => PaymentRuns::report($month)['left_after'],
             'wallets' => SalaryFunding::wallets()->map(fn ($w) => (object) ['name' => $w->name, 'free' => SalaryFunding::free($w)]),
             'canExcel' => $salaries->isNotEmpty() && (bool) Auth::user()?->canDo('payroll.print'),
             'canEdit' => (bool) Auth::user()?->canDo('payroll.edit'),

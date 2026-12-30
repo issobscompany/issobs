@@ -90,6 +90,24 @@ class SalaryBudget
 
     // ------------------------------------------------------------------ figures
 
+    /**
+     * Who is in the plan of a month: in its budget, or on a pay list (saved or confirmed) and not
+     * paid yet. Both count, so moving guards from the budget to the pay list changes nothing.
+     * The figures are PaymentRuns::report()'s 'planned' and 'left_after'.
+     *
+     * @return array<int, string> [salary_id => budget | list]
+     */
+    public static function planned($month): array
+    {
+        $m = PaymentRuns::month($month);
+        $listed = DB::table('salary_pay_list')->join('salaries', 'salaries.id', '=', 'salary_pay_list.salary_id')
+            ->whereBetween('salaries.salary_month', [$m->toDateString(), $m->copy()->endOfMonth()->toDateString()])
+            ->where('salaries.payment_status', 'pending')->whereIn('salary_pay_list.status', PayList::LIVE)->pluck('salaries.id')->all();
+
+        return array_fill_keys(array_map('intval', $listed), 'list')
+            + array_fill_keys(array_map('intval', self::live($m)->pluck('salaries.id')->all()), 'budget');
+    }
+
     /** How many guards and how much, of one channel. */
     public static function total($month, string $channel): array
     {

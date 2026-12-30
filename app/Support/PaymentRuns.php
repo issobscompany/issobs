@@ -459,11 +459,39 @@ class PaymentRuns
         $totals['balance_staff'] = $staffBal();
         $byChannel['bank']['balance_staff'] = $staffBal();
         $byChannel['momo']['balance_staff'] = $staffBal();
+        // What is planned (salary budget + pay list, not paid yet), and what is left to pay after it:
+        // left_after = outstanding - planned, person by person, so the lists behind them agree.
+        $inPlan = SalaryBudget::planned($m);
+        $none = ['staff' => 0, 'amount' => 0.0];
+        $planned = $none + ['budget' => $none, 'list' => $none, 'bank' => $none, 'momo' => $none];
+        $leftAfter = $none + ['not_planned' => $none, 'held' => $none, 'topups' => $none, 'changed' => $none, 'bank' => $none, 'momo' => $none];
+        $unpaid = 0;
         foreach ($who as $w) {
             $k = $add($w);
             $mine = $paidBy[$w->kind . '|' . $w->id] ?? [];
             if (! $mine && $w->status === 'approved') {
                 $mine = ['before' => (float) $w->owed];   // approved before payment runs
+            }
+            $still = round((float) $w->owed - array_sum($mine), 2);
+            if (abs($still) >= 0.005) {
+                $unpaid++;
+                $in = $w->kind === 'salary' ? ($inPlan[(int) $w->id] ?? null) : null;
+                $part = $in ?? match (true) {
+                    $w->kind === 'topup' => 'topups',
+                    $w->row_key === self::ROW_HOLD => 'held',
+                    $w->status === 'approved' => 'changed',   // his net changed after he was paid
+                    default => 'not_planned',
+                };
+                if ($in) {
+                    $side = &$planned;
+                } else {
+                    $side = &$leftAfter;
+                }
+                foreach ([&$side, &$side[$part], &$side[$w->ch]] as &$x) {
+                    $x['staff']++;
+                    $x['amount'] = round($x['amount'] + $still, 2);
+                }
+                unset($x, $side);
             }
             $left = (float) $w->owed;
             foreach ($columns as $c) {
@@ -529,6 +557,9 @@ class PaymentRuns
             'funds' => $funds,
             'changed' => $changed,
             'breakdown' => $breakdown,
+            'outstanding_staff' => $unpaid,
+            'planned' => $planned,
+            'left_after' => $leftAfter,
             'by_receipt' => $byOthers[self::RECEIPT],
             'by_creditor' => $byOthers[self::CREDITOR],
         ];
