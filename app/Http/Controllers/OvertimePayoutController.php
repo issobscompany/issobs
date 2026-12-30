@@ -59,7 +59,9 @@ class OvertimePayoutController extends Controller
             ->when($allowed !== null, fn ($q) => $q->whereIn('field_id', $allowed ?: [0]))->orderByDesc('closed_at')->limit(30)->get()
             ->each(fn (OvertimeFund $f) => $f->setAttribute('left_now', $f->left()));
 
-        return view('overtime.payouts', compact('closedFunds', 'funds', 'owed', 'owedByOffice', 'payouts', 'held', 'status', 'canFund', 'defaultAmount'));
+        $canDelete = Auth::user()?->canDo('banking.reverse') ?? false;
+
+        return view('overtime.payouts', compact('canDelete', 'closedFunds', 'funds', 'owed', 'owedByOffice', 'payouts', 'held', 'status', 'canFund', 'defaultAmount'));
     }
 
     public function create(Request $request)
@@ -155,6 +157,33 @@ class OvertimePayoutController extends Controller
             $this->payouts->cancel($payout, (string) $request->input('cancel_reason'));
 
             return redirect()->route('overtime.payouts.show', $payout)->with('success', 'Pay-out cancelled. Its entries are owed again' . ($payout->payment_id ? ($payout->fund?->isOpen() ? ' and the money is back in ' . $payout->fund->label() . '.' : ' and the money is back on the account.') : '.'));
+        });
+    }
+
+    /** Delete the ticked pay-outs, so their overtime is done again. One that paid a guard is kept. */
+    public function deleteTicked(Request $request, SubmissionGuard $guard)
+    {
+        abort_unless(Auth::user()?->canDo('banking.reverse'), 403);
+        $data = $request->validate(['ids' => ['required', 'string', 'regex:/^[0-9,]+$/'], 'reason' => ['required', 'string', 'min:5', 'max:300']],
+            ['ids.required' => 'Tick the pay-outs to delete.', 'reason.*' => 'Say why they are deleted (at least 5 characters).']);
+
+        return $guard->once($request, 'overtime_payouts_delete', function () use ($data) {
+            $done = 0;
+            $kept = [];
+            foreach (OvertimePayout::whereIn('id', array_filter(explode(',', $data['ids'])))->orderBy('id')->get() as $p) {
+                try {
+                    $this->payouts->delete($p, $data['reason']);
+                    $done++;
+                } catch (\Illuminate\Validation\ValidationException $e) {
+                    $kept[] = '#' . $p->id . ': ' . collect($e->errors())->flatten()->first();
+                }
+            }
+            $back = redirect()->route('overtime.payouts');
+            if ($done) {
+                $back->with('success', $done . ' ' . ($done === 1 ? 'pay-out' : 'pay-outs') . ' deleted. The overtime is owed again and any money is back where it came from.');
+            }
+
+            return $kept ? $back->with($done ? 'warning' : 'error', 'Not deleted: ' . implode(' ', $kept)) : $back;
         });
     }
 

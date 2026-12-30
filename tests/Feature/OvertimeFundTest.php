@@ -391,4 +391,34 @@ class OvertimeFundTest extends TestCase
         $this->act($fund, 'undo', [$t], ['reason' => 'because'])->assertForbidden();
         $this->get(route('overtime.funds.show', $fund))->assertOk()->assertSee('Remove from fund')->assertDontSee('data-act="pay"', false);
     }
+
+    public function test_unpaid_pay_outs_are_deleted_to_be_done_again(): void
+    {
+        [$a, $b, $c, $d] = [$this->overtime($this->tema, 60), $this->overtime($this->tema, 40), $this->overtime($this->tema, 25), $this->overtime($this->tema, 15, 'salary')];
+        $fund = $this->fund();
+        $this->pay($fund, [$a]);
+        $this->pay(null, [$b], ['method' => 'momo', 'bank_id' => $this->gcb->id]);
+        $this->pay($fund, [$c]);
+        $this->pay(null, [$d], ['method' => 'payroll', 'payroll_month' => now()->format('Y-m')]);
+        $paid = OvertimePayout::find($c->fresh()->payout_id);
+        $this->post(route('overtime.payouts.disburse', $paid), ['overtime_ids' => [$c->id]]);
+        $ids = OvertimePayout::pluck('id')->implode(',');
+
+        $this->get(route('overtime.payouts'))->assertOk()->assertSee('Delete ticked');
+        $this->post(route('overtime.payouts.delete'), ['ids' => $ids])->assertSessionHasErrors('reason');
+        $this->post(route('overtime.payouts.delete'), ['ids' => $ids, 'reason' => 'start again'])->assertRedirect(route('overtime.payouts'))
+            ->assertSessionHas('success')->assertSessionHas('warning');
+
+        $this->assertSame([$paid->id], OvertimePayout::pluck('id')->all(), 'only the one that paid a guard is kept');
+        $this->assertSame([$a->id, $b->id, $d->id], Overtime::owed()->orderBy('id')->pluck('id')->all(), 'entries kept, owed again');
+        $this->assertSame($fund->id, (int) $a->fresh()->fund_id);
+        $this->assertEquals([275, 10000, 175], [$this->cash(), $this->gcb->fresh()->total, $fund->left()]);
+        $this->assertSame(1, Expense::count());
+        $this->assertBooksAddUp();
+        $this->pay($fund, [$a])->assertSessionHasNoErrors();
+
+        $clerk = User::create(['name' => 'M', 'email' => 'm@x.test', 'password' => 'x', 'field_id' => $this->tema->id,
+            'role_id' => Role::idOf(Role::MANAGER), 'department_id' => Department::idOf(Department::ADMINISTRATION)]);
+        $this->actingAs($clerk)->post(route('overtime.payouts.delete'), ['ids' => (string) $a->fresh()->payout_id, 'reason' => 'start again'])->assertForbidden();
+    }
 }

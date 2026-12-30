@@ -193,6 +193,7 @@ return [
         \App\Http\Controllers\OvertimePayoutController::class . '@payrollCheck' => 'view',
         \App\Http\Controllers\OvertimePayoutController::class . '@settings' => 'view',
         \App\Http\Controllers\OvertimePayoutController::class . '@cancel' => 'view',
+        \App\Http\Controllers\OvertimePayoutController::class . '@deleteTicked' => 'view',
         \App\Http\Controllers\OvertimeFundController::class . '@create' => 'view',
         \App\Http\Controllers\OvertimeFundController::class . '@store' => 'view',
         \App\Http\Controllers\OvertimeFundController::class . '@close' => 'view',

@@ -450,6 +450,8 @@ system it is an account of kind **Cash** next to the banks, with the same ledger
   owed again for the next pay-out. When every entry is paid or returned the pay-out closes.
 * **Cancel** (Finance Manager / Director) while nothing has been paid or returned: the payment is reversed, the expense
   removed, the entries owed again.
+* **Delete ticked** on the pay-outs page (`banking.reverse`, with a reason) removes pay-outs nobody was paid from, so they are done
+  again: each is cancelled first, so the money goes back and the statement keeps both lines. The overtime entries are kept.
 * **Entries on a pay-out are locked**: no edit, reject or delete (cancel or return them first).
 * **Payroll check** (per month, and on each payroll pay-out): for each guard, overtime sent to that payroll against the
   `overtime` on their salary. *+* = the salary pays more (possible double pay, or also paid in cash/MoMo);

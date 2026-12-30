@@ -138,10 +138,12 @@
             </div>
             <div class="table-responsive p-2">
                 <table class="table table-sm mb-0 w-100" id="poTable">
-                    <thead><tr><th>#</th><th>Office</th><th>Period</th><th>Paid how</th><th class="op-num">Total</th><th class="op-num">Guards paid</th><th class="op-num">Still to pay</th><th class="op-num">Returned</th><th>Status</th><th></th></tr></thead>
+                    <thead><tr>@if($canDelete)<th><input type="checkbox" class="form-check-input" id="delAll" autocomplete="off" aria-label="Tick all that can be deleted"></th>@endif<th>#</th><th>Office</th><th>Period</th><th>Paid how</th><th class="op-num">Total</th><th class="op-num">Guards paid</th><th class="op-num">Still to pay</th><th class="op-num">Returned</th><th>Status</th><th></th></tr></thead>
                     <tbody>
                     @foreach($payouts as $p)
+                        @php($paidOut = $p->status !== 'cancelled' && $p->method !== 'payroll' && ($p->paid_count > 0 || (float) $p->returned > 0))
                         <tr>
+                            @if($canDelete)<td><input type="checkbox" class="form-check-input del-pick" value="{{ $p->id }}" autocomplete="off" aria-label="Tick pay-out #{{ $p->id }}" @disabled($paidOut) @if($paidOut) title="Guards were paid from it: it cannot be deleted" @endif></td>@endif
                             <td>{{ $p->id }}</td>
                             <td>{{ $p->field?->name }}</td>
                             <td data-order="{{ $p->period_from?->format('Ymd') }}">{{ $p->period_from?->format('d M') }} – {{ $p->period_to?->format('d M Y') }}</td>
@@ -157,6 +159,16 @@
                     </tbody>
                 </table>
             </div>
+            @if($canDelete && $payouts->isNotEmpty())
+            <form method="POST" action="{{ route('overtime.payouts.delete') }}" id="delForm" class="card-body pt-2 d-flex flex-wrap align-items-center gap-2">
+                @csrf
+                {!! \App\Support\SubmissionGuard::field() !!}
+                <input type="hidden" name="ids">
+                <span class="small text-muted">Made in error? Tick pay-outs nobody was paid from, to do them again.</span>
+                <input name="reason" class="form-control form-control-sm ms-auto" style="max-width: 20rem" minlength="5" maxlength="300" placeholder="Reason" aria-label="Reason" required>
+                <button class="btn btn-sm btn-danger" id="delBtn" data-loading disabled>Delete ticked</button>
+            </form>
+            @endif
             @if($payouts->isEmpty())<div class="card-body pt-0 text-center text-muted">No pay-outs yet.</div>@endif
         </div>
     </div>
@@ -165,6 +177,28 @@
     @section('scripts')
     <script src="{{ asset('libs/jquery/3.7.1/jquery.js') }}"></script>
     <script src="{{ asset('libs/datatables/2.3.3/js/dataTables.js') }}"></script>
-    <script>if (window.DataTable && document.querySelector('#poTable tbody tr')) new DataTable('#poTable', { order: [[0, 'desc']], pageLength: 25, columnDefs: [{ targets: 9, orderable: false }] });</script>
+    <script>
+    (function () {
+        // Every row, taken before the table is split into pages.
+        var picks = Array.prototype.slice.call(document.querySelectorAll('.del-pick:not(:disabled)')), form = document.getElementById('delForm'), all = document.getElementById('delAll');
+        var skip = all ? 1 : 0;
+        if (window.DataTable && document.querySelector('#poTable tbody tr')) new DataTable('#poTable', { order: [[skip, 'desc']], pageLength: 25, columnDefs: [{ targets: skip ? [0, 10] : [9], orderable: false }] });
+        if (!form) return;
+        var on = function () { return picks.filter(function (c) { return c.checked; }); };
+        function update() {
+            var n = on().length;
+            all.checked = n > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length;
+            if (form.dataset.submitting !== '1') { document.getElementById('delBtn').disabled = !n; document.getElementById('delBtn').textContent = 'Delete ticked' + (n ? ' (' + n + ')' : ''); }
+        }
+        all.addEventListener('click', function (e) { e.stopPropagation(); });
+        all.addEventListener('change', function () { picks.forEach(function (c) { c.checked = all.checked; }); update(); });
+        picks.forEach(function (c) { c.addEventListener('change', update); });
+        form.addEventListener('submit', function (e) {
+            if (!confirm('Delete ' + on().length + ' pay-out(s)? This cannot be undone.\n\nThe overtime entries are kept and become owed again. Money taken for them goes back to its account.')) { e.preventDefault(); return; }
+            form.elements.ids.value = on().map(function (c) { return c.value; }).join(',');
+        });
+        update();
+    })();
+    </script>
     @endsection
 </x-sales-dashboard>

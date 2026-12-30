@@ -31,6 +31,7 @@ use Illuminate\Validation\ValidationException;
  *  giveBack()   entries not paid out (guard did not collect, MoMo bounced): their money goes
  *               back into its open fund (else an account) and the entries are owed again.
  *  cancel()     the whole pay-out, while nothing on it has been paid out.
+ *  delete()     cancel() it if needed, then remove the pay-out itself, so its overtime is done again.
  *  payrollCheck()  guards whose payroll overtime does not match the overtime paid with salary.
  */
 class OvertimePayouts
@@ -324,6 +325,22 @@ class OvertimePayouts
             }
 
             return $payout;
+        });
+    }
+
+    /**
+     * Remove a pay-out nobody was paid from, to do it again. Its overtime entries are kept (owed
+     * again, or back on their open fund). Money it took is put back by cancel(): the account
+     * statement keeps the payment and its reversal, so the balance always adds up.
+     */
+    public function delete(OvertimePayout $payout, string $reason): void
+    {
+        DB::transaction(function () use ($payout, $reason) {
+            $payout = OvertimePayout::whereKey($payout->id)->lockForUpdate()->firstOrFail();
+            if ($payout->status !== 'cancelled') {
+                $payout = $this->cancel($payout, $reason);
+            }
+            $payout->delete();
         });
     }
 
