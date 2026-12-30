@@ -114,10 +114,26 @@ class Bank extends Model
         return max(0.0, round((float) $net, 2));
     }
 
-    /** What can be withdrawn or spent now: the balance less MoMo still awaiting approval. */
+    /**
+     * Cash in this account released for overtime and not used yet (open overtime funds, less
+     * their pay-outs). Still on the balance, but with an officer: nothing else may spend it.
+     */
+    public function releasedForOvertime(): float
+    {
+        if (! $this->isCash() || ! $this->exists) {
+            return 0.0;
+        }
+        $funds = OvertimeFund::open()->where('bank_id', $this->id);
+        $used = OvertimePayout::whereIn('fund_id', (clone $funds)->select('id'))->where('status', '!=', 'cancelled')
+            ->selectRaw('COALESCE(SUM(total - returned), 0) AS n')->value('n');
+
+        return max(0.0, round((float) $funds->sum('amount') - (float) $used, 2));
+    }
+
+    /** What can be withdrawn or spent now: the balance less MoMo awaiting approval and cash released for overtime. */
     public function available(): float
     {
-        return round((float) $this->total - $this->awaitingApproval(), 2);
+        return round((float) $this->total - $this->awaitingApproval() - $this->releasedForOvertime(), 2);
     }
 
     /** The office a cash box or wallet belongs to (e.g. Tema office cash). */

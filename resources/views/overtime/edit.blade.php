@@ -97,6 +97,12 @@
                         <select name="pay_by" class="form-select">
                             @foreach(\App\Support\OvertimePay::PAY_BY as $k => $l)<option value="{{ $k }}" @selected($v('pay_by', $ot->pay_by ?: 'cash') === $k)>{{ $l }}</option>@endforeach
                         </select></div>
+                    @if($funds->isNotEmpty())
+                    <div class="col-sm-6"><label class="form-label">Pay from fund (cash only)</label>
+                        <select name="fund_id" class="form-select"><option value="">No fund yet</option>
+                            @foreach($funds as $f)<option value="{{ $f->id }}" @selected((string) $v('fund_id', $ot->fund_id) === (string) $f->id)>{{ $f->label() }} · {{ $f->held_by }}</option>@endforeach
+                        </select></div>
+                    @endif
                     <div class="col-sm-3"><label class="form-label">Why cash?</label>
                         <input type="text" name="pay_note" class="form-control" placeholder="Shortage paid in cash" value="{{ $v('pay_note', $ot->pay_note) }}" maxlength="255"></div>
                 </div>

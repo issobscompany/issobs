@@ -63,6 +63,12 @@
             @foreach(\App\Support\OvertimePay::PAY_BY as $pk => $pl)<option value="{{ $pk }}">{{ $pl }}{{ $pk === 'salary' ? ' (month end)' : ' (cash / MoMo)' }}</option>@endforeach
         </select>
         <input type="text" class="form-control form-control-sm mt-1 d-none ot-pay-note" name="pay_note" placeholder="Why cash? (shortage is paid with salary)">
+        <select class="form-select form-select-sm mt-1 d-none ot-fund" name="fund_id" title="The released fund that pays this entry" aria-label="Pay from fund">
+            <option value="">No fund yet (add it later)</option>
+            @foreach($funds ?? [] as $f)
+                <option value="{{ $f->id }}" @selected(! $edit && ($fundId ?? null ? $fundId === $f->id : $funds->count() === 1))>Fund #{{ $f->id }} · {{ abs($f->left_now - $f->listed_now) < 0.005 ? 'full' : number_format(abs($f->left_now - $f->listed_now), 2) . ($f->left_now > $f->listed_now ? ' to fill' : ' over') }} · {{ $f->held_by }}, {{ $f->officeLabel() }}</option>
+            @endforeach
+        </select>
         @unless($edit)
         <button type="submit" class="btn btn-dark btn-sm mt-1 w-100 ot-submit"><i class="bx bx-plus"></i> Add overtime</button>
         @endunless

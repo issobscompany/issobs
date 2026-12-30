@@ -27,6 +27,7 @@
             <a href="{{ route('money.payments.create', ['for' => 'expenses']) }}" class="btn btn-outline-primary">Pay approved expenses</a>
             <a href="{{ route('money.payments.create') }}" class="btn btn-outline-primary">Other payment (supplier, charges, …)</a>
             <span class="btn btn-primary">Fund salaries</span>
+            <a href="{{ route('overtime.funds.create') }}" class="btn btn-outline-primary">Fund overtime</a>
         </div>
 
         @include('flash-messages')

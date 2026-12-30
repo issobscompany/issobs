@@ -116,7 +116,7 @@ class ApprovalInbox
     /** Waiting items of one source, oldest first, as display rows for /approvals. */
     public function rows(string $key, int $limit = self::PAGE_LIMIT): Collection
     {
-        $source = collect($this->sources())->merge($this->watchSources())->firstWhere('key', $key);
+        $source = $this->find($key);
         if (! $source) {
             return collect();
         }
@@ -128,6 +128,48 @@ class ApprovalInbox
             ->limit($limit)
             ->get()
             ->map(fn ($m) => $this->row($source, $m));
+    }
+
+    /**
+     * Every waiting item of a section, id => amount (null where the type has none): what
+     * "select all" on /approvals ticks, the items beyond the PAGE_LIMIT shown included.
+     *
+     * @return array<int, float|null>
+     */
+    public function amounts(string $key): array
+    {
+        $source = $this->find($key);
+        if (! $source) {
+            return [];
+        }
+        $table = $this->table($source['type']);
+        $amount = match ($source['type']) {
+            'receipt' => 'total',
+            'client', 'employee' => null,
+            default => 'amount',
+        };
+
+        return ($source['query'])()->toBase()->orderByRaw($source['since'] . ' asc')->orderBy("$table.id")
+            ->get(array_filter(["$table.id as id", $amount ? "$table.$amount as amount" : null]))
+            ->mapWithKeys(fn ($r) => [(int) $r->id => $amount ? round((float) $r->amount, 2) : null])->all();
+    }
+
+    /** Those of $ids still waiting for this user in the section, oldest first. */
+    public function waiting(string $key, array $ids): Collection
+    {
+        $source = $this->find($key);
+        if (! $source || ! $ids) {
+            return collect();
+        }
+        $table = $this->table($source['type']);
+
+        return collect(array_chunk($ids, 500))->flatMap(fn ($some) => ($source['query'])()->whereIn("$table.id", $some)
+            ->orderByRaw($source['since'] . ' asc')->orderBy("$table.id")->get())->values();
+    }
+
+    private function find(string $key): ?array
+    {
+        return collect($this->sources())->merge($this->watchSources())->firstWhere('key', $key);
     }
 
     public static function ageDays(?string $since): ?int

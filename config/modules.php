@@ -181,6 +181,7 @@ return [
             'controllers' => [
                 \App\Http\Controllers\OvertimeController::class,
                 \App\Http\Controllers\OvertimePayoutController::class,
+                \App\Http\Controllers\OvertimeFundController::class,
                 \App\Http\Controllers\OvertimeShortageController::class,
             ],
         ],

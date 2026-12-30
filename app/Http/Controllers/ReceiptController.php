@@ -20,7 +20,6 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Wht;
 use App\Models\Bank;
-use App\Services\Receipts\BankPosting;
 use App\Services\Receipts\InvoiceSettlement;
 use App\Services\Receipts\ReceiptRecorder;
 use App\Services\Receipts\ReceiptVoider;
@@ -1064,28 +1063,10 @@ class ReceiptController extends Controller
                         $alreadyProcessed[] = ' Receipt: ' . $receipt->id . ' (not your office to approve)';
                         continue;
                     }
-                    $exists = Receipt::where('id', $receipt->id)
-                        ->where('bran_status', 'approved')
-                        ->exists();
-                    if ($exists) {
+                    if (! \App\Support\Approvals\RecordApproval::receiptBranch($receipt, Auth::user())) {
                         $alreadyProcessed[] =  " Receipt: " . $receipt->id;
                         continue;
                     }
-                    // update branch to approved, collection to approved and dates.
-                    $receipt->bran_status = 'approved';
-                    $receipt->user_id1 = Auth::id();
-                    $receipt->bran_date = now();
-
-                    $receipt->coll_status = 'approved';
-                    // Next stop head office — unless head office has already approved it
-                    // (its money is then already on the bank accounts and stays there).
-                    if ($receipt->ho_status !== 'approved') {
-                        $receipt->ho_status = 'pending';
-                    }
-
-                    $receipt->save();
-                    // return 'you are a Branch Manager';
-
                 }
 
             if($action == 'headOffice' )
@@ -1095,37 +1076,10 @@ class ReceiptController extends Controller
                     if (! \App\Services\Receipts\ReceiptWorkflow::isHeadOfficeApprover(Auth::user())) {
                         return back()->with('error', 'Only the Finance Manager can approve receipts for head office.');
                     }
-                    // // dd($receipt);
-                    $exists = Receipt::where('id', $receipt->id)
-                        ->where('ho_status', 'approved')
-                        ->exists();
-                    if ($exists) {
+                    if (! \App\Support\Approvals\RecordApproval::receiptHeadOffice($receipt, Auth::user())) {
                         $alreadyProcessed[] =  " Receipt: " . $receipt->id;
                         continue;
                     }
-                    // update branch to approved, collection to approved and dates.
-                    // $receipt->bran_status = 'approved';
-                    // $receipt->user_id2 = Auth::id();
-                    // $receipt->bran_date = now();
-
-                    // $receipt->coll_status = 'approved';
-                    // Approval is what puts the receipt's cheque / transfer / MoMo on the bank
-                    // accounts and releases its cash and MoMo to Bank Deposit.
-                    DB::transaction(function () use ($receipt) {
-                        $receipt = Receipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
-                        if ($receipt->ho_status === 'approved') {
-                            return;
-                        }
-                        $receipt->ho_status = 'approved';
-                        $receipt->user_id2 = Auth::id();
-                        $receipt->ho_date = now();
-                        $receipt->save();
-
-                        app(BankPosting::class)->sync($receipt);
-                    });
-
-                    // return 'you are at the head office';
-                    
                 }
 
 

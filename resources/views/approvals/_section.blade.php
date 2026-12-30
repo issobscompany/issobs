@@ -6,19 +6,24 @@
   $inline = $s['rows']->contains(fn ($r) => $r['approve']);
   $pageUrl = $s['rows']->first()['open'] ?? null;
 @endphp
-<section class="panel h-auto mb-3 ap-sec" id="{{ $anchor }}">
+<section class="panel h-auto mb-3 ap-sec" id="{{ $anchor }}" data-key="{{ $s['key'] }}" data-label="{{ $s['label'] }}" data-watch="{{ $watch ? 1 : 0 }}" data-items="{{ json_encode((object) $s['amounts']) }}">
   <div class="panel-h">
     <h6>{{ $s['label'] }} <span class="fw-normal" style="color:var(--ink-2)">· {{ $s['stage'] }}</span></h6>
     <span class="hint">
       {{ Fmt::int($s['count']) }} waiting
       @if($s['count'] > $s['rows']->count()) · showing the oldest {{ $s['rows']->count() }} @endif
-      @if(! $inline && $pageUrl) · <a href="{{ $pageUrl }}">approve on the pending page →</a> @endif
+      @if(! $inline && $pageUrl) · <a href="{{ $pageUrl }}">details on the pending page →</a> @endif
+    </span>
+    <span class="ap-pick">
+      <span class="ap-count" aria-live="polite"></span>
+      <button type="button" class="btn btn-sm btn-outline-primary ap-sec-all">Select all {{ Fmt::int($s['count']) }}</button>
     </span>
   </div>
   <div class="panel-b table-responsive">
     <table class="dt">
       <thead>
         <tr>
+          <th class="ap-tick"><input type="checkbox" class="form-check-input ap-head" autocomplete="off" aria-label="Select all {{ $s['label'] }}, {{ $s['stage'] }}"></th>
           <th>Item</th>
           <th>Office</th>
           <th>Date</th>
@@ -31,6 +36,7 @@
         @foreach($s['rows'] as $r)
           @php($days = ApprovalInbox::ageDays($r['since']))
           <tr>
+            <td class="ap-tick"><input type="checkbox" class="form-check-input ap-row" value="{{ $r['id'] }}" autocomplete="off" aria-label="Select {{ $r['title'] }}"></td>
             <td>
               {{ $r['title'] }}
               @if($r['detail'])<span class="sub">{{ $r['detail'] }}</span>@endif

@@ -46,6 +46,8 @@ Route::get('dashboard/{board}', [App\Http\Controllers\DashboardController::class
     ->whereIn('board', ['executive', 'accounts', 'hr', 'operations'])->name('dashboard.show');
 // Everything waiting for the signed-in user's approval (also the bell in the top bar).
 Route::get('approvals', [App\Http\Controllers\ApprovalController::class, 'index'])->name('approvals.index');
+// The ticked items, any sections at once: each is checked against the user's own approval rights.
+Route::post('approvals', [App\Http\Controllers\ApprovalController::class, 'bulk'])->name('approvals.bulk');
 Route::get('staffAdd', [HomeController::class, 'staffCreate']);
 Route::get('staff', [HomeController::class, 'showAllStaffs']);
 Route::get('staff/{id}', [HomeController::class, 'show']);
@@ -303,7 +305,13 @@ Route::post('overtime/{overtime}/reject', [OvertimeController::class, 'reject'])
 Route::get('overtime/{overtime}/void', [OvertimeController::class, 'voidForm'])->name('overtime.voidForm');
 Route::post('overtime/{overtime}/void', [OvertimeController::class, 'void'])->name('overtime.void');
 Route::get('overtime-report', [OvertimeController::class, 'report'])->name('overtime.report');
-// Paying overtime: one pay-out per office and period (one expense, one payment); the office ticks each guard paid.
+// Funding overtime: cash released (from the cash account, or withdrawn from banks into it) before any overtime is paid.
+Route::get('overtime-funds/create', [\App\Http\Controllers\OvertimeFundController::class, 'create'])->name('overtime.funds.create');
+Route::post('overtime-funds', [\App\Http\Controllers\OvertimeFundController::class, 'store'])->name('overtime.funds.store')->middleware('once');
+Route::get('overtime-funds/{fund}', [\App\Http\Controllers\OvertimeFundController::class, 'show'])->whereNumber('fund')->name('overtime.funds.show');
+Route::post('overtime-funds/{fund}/entries', [\App\Http\Controllers\OvertimeFundController::class, 'act'])->whereNumber('fund')->name('overtime.funds.act')->middleware('once');
+Route::post('overtime-funds/{fund}/close', [\App\Http\Controllers\OvertimeFundController::class, 'close'])->whereNumber('fund')->name('overtime.funds.close')->middleware('once');
+// Paying overtime: one pay-out per office and period (one expense, one payment); cash comes from a fund; the office ticks each guard paid.
 Route::get('overtime-payouts', [\App\Http\Controllers\OvertimePayoutController::class, 'index'])->name('overtime.payouts');
 Route::get('overtime-payouts/create', [\App\Http\Controllers\OvertimePayoutController::class, 'create'])->name('overtime.payouts.create');
 Route::post('overtime-payouts', [\App\Http\Controllers\OvertimePayoutController::class, 'store'])->name('overtime.payouts.store')->middleware('once');

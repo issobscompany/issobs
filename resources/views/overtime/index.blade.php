@@ -52,7 +52,23 @@
 
         @include('overtime._shortage_banner')
 
+        @if($funds->isNotEmpty())
+        <div class="card mb-4">
+            <div class="card-body py-2">
+                <div class="small text-muted mb-1">Money released for overtime. Cash entries fill a fund: choose it in step 4.</div>
+                @foreach($funds as $f)
+                <div class="d-flex flex-wrap align-items-center gap-3 py-1">
+                    <span style="min-width: 16rem"><strong>Fund #{{ $f->id }}</strong> · {{ $f->officeLabel() }} · {{ $f->held_by }} · GH&#x20B5; {{ number_format($f->amount, 2) }}</span>
+                    <span style="flex: 0 1 18rem">@include('overtime._fund_meter', ['f' => $f])</span>
+                    @if($f->visibleTo(Auth::user()) && \App\Support\Access\Reach::route('overtime.funds.show'))<a class="btn btn-sm btn-outline-primary py-0" href="{{ route('overtime.funds.show', $f) }}">Open fund</a>@endif
+                </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
+
         <form method="GET" action="{{ url('overtime') }}" class="row g-2 align-items-end mb-4">
+            @if($fundId)<input type="hidden" name="fund" value="{{ $fundId }}">@endif
             <div class="col-auto">
                 <label class="form-label small mb-0">Date</label>
                 <input type="date" name="date" value="{{ $date->format('Y-m-d') }}" class="form-control form-control-sm" max="{{ now()->format('Y-m-d') }}" onchange="this.form.submit()">
@@ -129,7 +145,7 @@
                                 @endforeach
                             </td>
                             <td class="text-nowrap">GH&#x20B5; {{ number_format($row->amount, 2) }}
-                                <div class="small {{ $row->pay_by === 'salary' ? 'text-primary' : 'text-muted' }}">{{ $row->payByLabel() }}{{ $row->payout_id ? ' · pay-out #' . $row->payout_id : '' }}</div>
+                                <div class="small {{ $row->pay_by === 'salary' ? 'text-primary' : 'text-muted' }}">{{ $row->payByLabel() }}{{ $row->fund_id ? ' · fund #' . $row->fund_id : '' }}{{ $row->payout_id ? ' · pay-out #' . $row->payout_id : '' }}</div>
                                 @if($row->pay_note)<div class="small text-muted" title="Why cash">{{ $row->pay_note }}</div>@endif
                             </td>
                             <td>{{ $row->phone_number }}</td>
@@ -547,10 +563,12 @@
             };
             const $payBy = form.find('.ot-pay-by');
             const $payNote = form.find('.ot-pay-note');
+            const $fund = form.find('.ot-fund');
             const type = () => form.find('[name=type]:checked').val();
             function applyPay() {
                 const exception = type() === 'shortage' && $payBy.val() === 'cash';
                 $payNote.toggleClass('d-none', !exception).prop('required', exception);
+                $fund.toggleClass('d-none', $payBy.val() !== 'cash' || $fund.find('option').length < 2);   // only cash comes from a fund
             }
             function applyType() {
                 const t = type();
@@ -614,6 +632,8 @@
                 form.find('[name=phone_number]').val(e.phone_number || '');
                 $payBy.val(e.pay_by || 'cash');
                 $payNote.val(e.pay_note || '');
+                if (e.fund_id && !$fund.find('option[value="' + e.fund_id + '"]').length) { $fund.append(new Option(e.fund_text, e.fund_id)); }
+                $fund.val(e.fund_id || '');
                 $moveNote.addClass('d-none').empty();
                 applyPay(); refreshSteps(); offDutyHint();
                 filling = false;

@@ -29,12 +29,12 @@
     <div class="container-xxl flex-grow-1 container-p-y">
         <x-back-link :href="route('overtime.payouts')" label="Overtime pay-outs" />
         <h3 class="text-primary mt-1 mb-1"><i class="bx bx-money-withdraw me-1"></i> New overtime pay-out</h3>
-        <p class="text-muted small mb-3">Choose the office and dates, tick the approved overtime to pay, and how it is paid. The bank or cash account shows <strong>one</strong> payment for the whole pay-out.</p>
+        <p class="text-muted small mb-3">Choose the office and dates, tick the approved overtime to pay, and how it is paid. Cash comes out of an overtime fund released beforehand. The bank or cash account shows <strong>one</strong> payment for the whole pay-out.</p>
 
         @include('flash-messages')
         @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 
-        <form method="GET" class="card mb-3"><div class="card-body row g-2 align-items-end">
+        <form method="GET" class="card mb-3">@if($fundId)<input type="hidden" name="fund" value="{{ $fundId }}">@endif<div class="card-body row g-2 align-items-end">
             <div class="col-md-4"><label class="form-label small mb-0" for="field">Office</label>
                 <select name="field" id="field" class="form-select" required>
                     <option value="">Choose…</option>
@@ -94,29 +94,32 @@
 
                         <div class="op-method mt-3" data-for="cash momo">
                             <div class="row g-2">
-                                <div class="col-md-6">
+                                <div class="col-md-9" data-for="cash">
+                                    <label class="form-label small mb-0" for="fund_id">From overtime fund <span class="text-danger">*</span></label>
+                                    @if($funds->isNotEmpty())
+                                    <select name="fund_id" id="fund_id" class="form-select">
+                                        @if($funds->count() > 1)<option value="">Choose…</option>@endif
+                                        @foreach($funds as $f)
+                                            <option value="{{ $f->id }}" data-left="{{ $f->left_now }}" data-name="{{ $f->label() }}" @selected((string) old('fund_id', $fundId ?: '') === (string) $f->id)>#{{ $f->id }} · {{ $f->officeLabel() }} · {{ $f->held_by }} · {{ number_format($f->left_now, 2) }} left</option>
+                                        @endforeach
+                                    </select>
+                                    <div class="small text-muted mt-1">The officer named on the fund pays the guards. Not enough left? <a href="#" id="poAddMoney">Add money to it</a>.</div>
+                                    @else
+                                    <div class="alert alert-warning py-2 mb-0 small">No money is released for {{ $field?->name }} overtime. <a href="{{ route('overtime.funds.create', ['field' => $fieldId]) }}">Fund overtime</a> first, then pay these.</div>
+                                    @endif
+                                </div>
+                                <div class="col-md-6" data-for="momo">
                                     <label class="form-label small mb-0" for="bank_id">Paid from <span class="text-danger">*</span></label>
                                     <select name="bank_id" id="bank_id" class="form-select">
                                         <option value="">Choose…</option>
                                         @foreach($accounts as $a)
-                                            <option value="{{ $a->id }}" data-cash="{{ $a->cannotOverdraw() ? 1 : 0 }}" data-kind="{{ $a->kind }}" data-balance="{{ $a->isWallet() ? max(0, $a->available()) : (float) $a->total }}" @selected((string) old('bank_id') === (string) $a->id)>{{ $a->label }} · {{ number_format($a->total, 2) }}</option>
+                                            <option value="{{ $a->id }}" data-cash="{{ $a->cannotOverdraw() ? 1 : 0 }}" data-kind="{{ $a->kind }}" data-balance="{{ $a->cannotOverdraw() ? max(0, $a->available()) : (float) $a->total }}" @selected((string) old('bank_id') === (string) $a->id)>{{ $a->label }} · {{ number_format($a->total, 2) }}</option>
                                         @endforeach
                                     </select>
                                 </div>
-                                <div class="col-md-3" id="payMethodBox">
-                                    <label class="form-label small mb-0" for="pay_method">By</label>
-                                    <select name="pay_method" id="pay_method" class="form-select">
-                                        <option value="cheque" @selected(old('pay_method') === 'cheque')>Cheque</option>
-                                        <option value="transfer" @selected(old('pay_method') === 'transfer')>Transfer</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-3">
-                                    <label class="form-label small mb-0" for="reference">Cheque / ref no.</label>
+                                <div class="col-md-3" data-for="momo">
+                                    <label class="form-label small mb-0" for="reference">Reference</label>
                                     <input name="reference" id="reference" class="form-control" maxlength="60" value="{{ old('reference') }}">
-                                </div>
-                                <div class="col-md-6" data-for="cash">
-                                    <label class="form-label small mb-0" for="held_by">Cash given to (officer) <span class="text-danger">*</span></label>
-                                    <input name="held_by" id="held_by" class="form-control" maxlength="120" value="{{ old('held_by') }}" placeholder="who pays the guards">
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label small mb-0" for="payment_date">Date</label>
@@ -164,7 +167,7 @@
     (function () {
         var form = document.getElementById('poForm');
         if (!form || !document.getElementById('poBtn')) return;
-        var bank = document.getElementById('bank_id');
+        var bank = document.getElementById('bank_id'), fund = document.getElementById('fund_id');
         function money(v) { return (Math.round(v * 100) / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
         function method() { return (form.querySelector('.po-method:checked') || {}).value || 'cash'; }
         var lastMethod = null;
@@ -183,7 +186,7 @@
             document.getElementById('poOther').textContent = other ? other + (other === 1 ? ' entry is' : ' entries are') + ' to be paid ' + (want === 'salary' ? 'in cash' : 'with the salary') + ' (the officer\'s choice), so ' + (other === 1 ? 'it is' : 'they are') + ' not on this pay-out.' : '';
             form.querySelectorAll('[data-for]').forEach(function (el) { el.style.display = el.dataset.for.split(' ').indexOf(m) >= 0 ? '' : 'none'; });
             var opt = bank.options[bank.selectedIndex], isCash = opt && opt.dataset.cash === '1';
-            document.getElementById('payMethodBox').style.display = (m === 'cash' && opt && opt.value && opt.dataset.kind === 'bank') ? '' : 'none';
+            var from = fund && fund.options[fund.selectedIndex];
             var total = 0, n = 0, guards = {};
             form.querySelectorAll('.po-pick').forEach(function (c) {
                 c.closest('tr').classList.toggle('op-off', !c.checked);
@@ -192,19 +195,27 @@
             document.getElementById('poTotal').textContent = money(total);
             document.getElementById('poCount').textContent = n + ' entries · ' + Object.keys(guards).length + ' guards';
             var warn = '';
-            if (m !== 'payroll' && opt && opt.value) {
+            if (m === 'cash') {
+                var left = from && from.value ? parseFloat(from.dataset.left) : null;
+                document.getElementById('poBalance').textContent = left !== null ? 'Left in the fund after: GH₵ ' + money(left - total) : '';
+                if (left !== null && total - left > 0.004) warn = 'GH₵ ' + money(total - left) + ' more than the fund has left. Untick some, or add money to it.';
+            } else if (m === 'momo' && opt && opt.value) {
                 var bal = parseFloat(opt.dataset.balance);
                 document.getElementById('poBalance').textContent = opt.text.split(' · ')[0] + ' after: GH₵ ' + money(bal - total);
                 if (isCash && total > bal) warn = 'Not enough in ' + opt.text.split(' (')[0] + ' — fund it first.';
-                if (m === 'momo' && opt.dataset.kind === 'cash') warn = 'MoMo is sent from a bank account or the MoMo wallet.';
             } else document.getElementById('poBalance').textContent = '';
             document.getElementById('poWarn').textContent = warn;
             var btn = document.getElementById('poBtn');
             if (form.dataset.submitting !== '1') {
-                btn.disabled = n === 0 || !!warn || (m !== 'payroll' && !bank.value);
+                btn.disabled = n === 0 || !!warn || (m === 'momo' && !bank.value) || (m === 'cash' && !(from && from.value));
                 btn.textContent = n ? (m === 'payroll' ? 'Send GH₵ ' + money(total) + ' to payroll' : 'Pay out GH₵ ' + money(total)) : 'Create pay-out';
             }
         }
+        var add = document.getElementById('poAddMoney');
+        if (add) add.addEventListener('click', function (e) {
+            e.preventDefault();
+            location.href = @json(route('overtime.funds.create')) + (fund.value ? '?fund=' + fund.value : '?field=' + @json((int) $fieldId));
+        });
         var all = document.getElementById('poAll');
         if (all) all.addEventListener('change', function () { form.querySelectorAll('.po-pick').forEach(function (c) { if (!c.disabled) c.checked = all.checked; }); update(); });
         form.addEventListener('change', update);

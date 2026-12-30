@@ -235,9 +235,6 @@ class ClientController extends Controller
         //  dd($receipts);
         $alreadyProcessed = [];
 
-        // Who it goes to next: a head-office approver for clients (the invoice officer first).
-        $invoice_manager = \App\Support\Access\Access::holders('clients.approve_ho')
-            ->sortBy(fn ($u) => $u->roleIs(Role::INVOICE_OFFICER) ? 0 : 1)->first();
         $user = Auth::user();
         $access = \App\Support\Access\Access::for($user);
         if (in_array($action, ['headOffice', 'decline'], true) && ! $access->allows('clients.approve_ho')) {
@@ -261,68 +258,18 @@ class ClientController extends Controller
                         $alreadyProcessed[] = ' client: ' . $client->id . ' (not your office)';
                         continue;
                     }
-                    $exists = Client::where('id', $client->id)
-                        ->where('bran_status', 'approved')
-                        ->exists();
-                    if ($exists) {
+                    if (! \App\Support\Approvals\RecordApproval::clientBranch($client, $user)) {
                         $alreadyProcessed[] =  " client: " . $client->id;
                         continue;
                     }
-                    // update branch to approved, collection to approved and dates.
-                    $client->bran_status = 'approved';
-                    $client->user_id1 = $user->id;
-                    $client->bran_date = now();
-
-                    $client->coll_status = 'approved';
-                    $client->ho_status = 'pending';
-                    $client->user_id2 =  $invoice_manager?->id ?? $client->user_id2;
-
-                    $client->save();
-                    // return 'you are a Branch Manager';
-
                 }
 
             if($action == 'headOffice' )
                 {
-                    // // dd($client);
-                    $exists = Client::where('id', $client->id)
-                        ->where('ho_status', 'approved')
-                        ->exists();
-                    if ($exists) {
+                    if (! \App\Support\Approvals\RecordApproval::clientHeadOffice($client, $user)) {
                         $alreadyProcessed[] =  " client: " . $client->id;
                         continue;
                     }
-                    // update branch to approved, collection to approved and dates.
-                    // $client->bran_status = 'approved';
-                    // $client->user_id2 = Auth::id();
-                    // $client->bran_date = now();
-
-                    // $client->coll_status = 'approved';
-                    $client->ho_status = 'approved';
-                    $client->user_id2 = $user->id;
-                    $client->ho_date = now();
-
-                    if($client->status == 'pending' || $client->status == 're-instate')
-                    {
-                        $client->status = 'active';
-
-                    }
-
-                    if($client->status == 'terminated')
-                    {
-                        $client->status = 'terminated';
-
-                    }
-                    
-
-                    // $client->status = 'active';
-                    // $client->user_id = Auth::id();
-
-
-                    $client->save();
-
-                    // return 'you are at the head office';
-                    
                 }
 
 

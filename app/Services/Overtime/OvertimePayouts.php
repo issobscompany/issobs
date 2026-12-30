@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\ExpenseType;
 use App\Models\Field;
 use App\Models\Overtime;
+use App\Models\OvertimeFund;
 use App\Models\OvertimePayout;
 use App\Models\Salary;
 use App\Services\Banking\AccountBook;
@@ -21,13 +22,14 @@ use Illuminate\Validation\ValidationException;
  * Paying overtime: approved daily entries are paid through pay-outs, one per office and
  * period, instead of one bank payment per guard per shift.
  *
- *  create()     cash / MoMo: one expense (type Overtime) + one payment from a bank or Main Cash
- *               for the ticked entries. Payroll: no money moves; the amounts go on the guards'
+ *  create()     cash: taken from an overtime fund (cash released beforehand, OvertimeFunds), never
+ *               more than it has left. MoMo: from a bank or the wallet. Either is one expense
+ *               (type Overtime) + one payment for the ticked entries. Payroll: no money moves; the amounts go on the guards'
  *               salaries of that month (App\Support\OvertimePay). Each entry goes on a pay-out of
  *               the kind the officer chose on it ("Pay by": cash today / with salary).
  *  disburse()   the office ticks each guard as paid (cash, or the MoMo reference).
  *  giveBack()   entries not paid out (guard did not collect, MoMo bounced): their money goes
- *               back into an account and the entries are owed again.
+ *               back into its open fund (else an account) and the entries are owed again.
  *  cancel()     the whole pay-out, while nothing on it has been paid out.
  *  payrollCheck()  guards whose payroll overtime does not match the overtime paid with salary.
  */
@@ -50,7 +52,7 @@ class OvertimePayouts
 
     /**
      * @param  array{field_id:int, period_from:string, period_to:string, method:string, overtime_ids:array<int>,
-     *               bank_id?:?int, pay_method?:?string, reference?:?string, held_by?:?string, payment_date?:?string,
+     *               fund_id?:?int, bank_id?:?int, pay_method?:?string, reference?:?string, payment_date?:?string,
      *               payroll_month?:?string, notes?:?string}  $input
      */
     public function create(array $input): OvertimePayout
@@ -68,8 +70,8 @@ class OvertimePayouts
         if (! $ids) {
             throw ValidationException::withMessages(['overtime_ids' => 'Tick the overtime entries this pay-out covers.']);
         }
-        if ($method === 'cash' && trim((string) ($input['held_by'] ?? '')) === '') {
-            throw ValidationException::withMessages(['held_by' => 'Who is given the cash to pay the guards?']);
+        if ($method === 'cash' && empty($input['fund_id'])) {
+            throw ValidationException::withMessages(['fund_id' => 'Choose the overtime fund this cash comes from. Fund overtime first if there is none.']);
         }
         if ($method === 'payroll' && empty($input['payroll_month'])) {
             throw ValidationException::withMessages(['payroll_month' => 'Which month\'s salaries will carry this overtime?']);
@@ -102,18 +104,21 @@ class OvertimePayouts
                 throw ValidationException::withMessages(['overtime_ids' => 'The ticked entries add up to GH₵ 0.00.']);
             }
 
+            $fund = $method === 'cash' ? $this->fundFor((int) $input['fund_id'], $field, $total, $input['payment_date'] ?? null) : null;
+
             $payout = OvertimePayout::create([
                 'field_id' => $field->id,
                 'period_from' => $from,
                 'period_to' => $to,
                 'method' => $method,
                 'payroll_month' => $method === 'payroll' ? $input['payroll_month'] : null,
-                'held_by' => $method === 'cash' ? mb_substr(trim((string) $input['held_by']), 0, 120) : null,
+                'fund_id' => $fund?->id,
+                'held_by' => $fund?->held_by,
                 'total' => $total,
                 'notes' => ($n = trim((string) ($input['notes'] ?? ''))) === '' ? null : mb_substr($n, 0, 500),
                 'user_id' => Auth::id(),
             ]);
-            Overtime::withoutEvents(fn () => Overtime::whereIn('id', $ids)->update(['payout_id' => $payout->id]));
+            Overtime::withoutEvents(fn () => Overtime::whereIn('id', $ids)->update(['payout_id' => $payout->id, 'fund_id' => $fund?->id]));
 
             if ($method === 'payroll') {
                 // Paid with the salaries: nothing leaves an account here.
@@ -125,7 +130,7 @@ class OvertimePayouts
                 return $payout->fresh();
             }
 
-            $bank = Bank::find((int) ($input['bank_id'] ?? 0));
+            $bank = $fund ? $fund->bank : Bank::find((int) ($input['bank_id'] ?? 0));
             if (! $bank) {
                 throw ValidationException::withMessages(['bank_id' => 'Choose the account the overtime money comes from.']);
             }
@@ -231,10 +236,15 @@ class OvertimePayouts
                 throw ValidationException::withMessages(['overtime_ids' => 'Only entries not yet paid out can be returned.']);
             }
             $amount = round((float) $entries->sum('amount'), 2);
+            // Its fund still open: the money goes back into it, to pay other overtime.
+            $fund = $payout->fund_id ? OvertimeFund::whereKey($payout->fund_id)->lockForUpdate()->first() : null;
+            if ($fund?->isOpen()) {
+                $intoBankId = (int) $fund->bank_id;
+            }
             $this->book->refundPart(AccountPayment::findOrFail($payout->payment_id), Bank::findOrFail($intoBankId), $amount,
                 count($ids) . ' overtime entries not paid out (' . trim($reason) . ')');
 
-            Overtime::withoutEvents(fn () => Overtime::whereIn('id', $ids)->update(['payout_id' => null]));
+            Overtime::withoutEvents(fn () => Overtime::whereIn('id', $ids)->update(['payout_id' => null, 'fund_id' => $fund?->isOpen() ? $fund->id : null]));
             $payout->returned = round((float) $payout->returned + $amount, 2);
             $payout->save();
             if ($payout->expense_id) {
@@ -243,6 +253,30 @@ class OvertimePayouts
             $this->closeIfDone($payout);
 
             return $amount;
+        });
+    }
+
+    /**
+     * Guards marked paid by mistake: they are not paid any more, and their money is returned
+     * (giveBack: into the open fund it came from). The entries are owed again.
+     *
+     * @param  array<int>  $ids
+     */
+    public function undoPaid(OvertimePayout $payout, array $ids, int $intoBankId, string $reason): float
+    {
+        return DB::transaction(function () use ($payout, $ids, $intoBankId, $reason) {
+            $payout = OvertimePayout::whereKey($payout->id)->lockForUpdate()->firstOrFail();
+            if ($payout->status === 'cancelled' || $payout->method === 'payroll') {
+                throw ValidationException::withMessages(['ids' => 'This pay-out holds no money to return.']);
+            }
+            Overtime::withoutEvents(fn () => $payout->entries()->whereIn('id', $ids)->update([
+                'disbursed_at' => null, 'disbursed_method' => null, 'disbursed_ref' => null, 'disbursed_by' => null,
+            ]));
+            $payout->status = 'open';
+            $payout->closed_at = null;
+            $payout->save();
+
+            return $this->giveBack($payout, $ids, $intoBankId, 'payment undone: ' . trim($reason));
         });
     }
 
@@ -277,6 +311,7 @@ class OvertimePayouts
             }
             Overtime::withoutEvents(fn () => $payout->entries()->update([
                 'payout_id' => null, 'disbursed_at' => null, 'disbursed_method' => null, 'disbursed_ref' => null, 'disbursed_by' => null,
+                'fund_id' => $payout->fund?->isOpen() ? $payout->fund_id : null,   // back on its fund's list, to be paid again
             ]));
 
             $payout->status = 'cancelled';
@@ -324,6 +359,29 @@ class OvertimePayouts
 
             return ['employee_id' => (int) $id, 'name' => $names[$id] ?? 'Employee #' . $id, 'daily' => $d, 'salary' => $s, 'difference' => round($s - $d, 2)];
         })->filter(fn ($r) => abs($r['difference']) > 0.004)->sortByDesc(fn ($r) => abs($r['difference']))->values();
+    }
+
+    /** The open fund a cash pay-out draws on, checked: this office, released by then, enough left. */
+    private function fundFor(int $id, Field $field, float $total, ?string $paidOn): OvertimeFund
+    {
+        $fund = OvertimeFund::whereKey($id)->lockForUpdate()->first();
+        $stop = fn (string $why) => throw ValidationException::withMessages(['fund_id' => $why]);
+        if (! $fund || ! $fund->isOpen()) {
+            $stop('That overtime fund is closed. Choose another, or fund overtime first.');
+        }
+        if (! $fund->covers($field->id)) {
+            $stop($fund->label() . ' does not cover ' . $field->name . '.');
+        }
+        if ($paidOn && Carbon::parse($paidOn)->startOfDay()->lt($fund->released_on)) {
+            $stop($fund->label() . ' was released on ' . $fund->released_on->format('d M Y') . ': it cannot pay overtime before that.');
+        }
+        $left = $fund->left();
+        if ($total - $left > 0.004) {
+            $stop('This overtime (GH₵ ' . number_format($total, 2) . ') is GH₵ ' . number_format($total - $left, 2) . ' more than the GH₵ '
+                . number_format($left, 2) . ' left in ' . $fund->label() . '. Untick some entries, or add money to the fund.');
+        }
+
+        return $fund;
     }
 
     private function markPaid(OvertimePayout $payout, array $ids, Carbon $when, string $method, string $ref): void

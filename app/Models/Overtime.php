@@ -32,7 +32,7 @@ class Overtime extends Model
         'user_2', 'status_2', 'date_2',
         'user_3', 'status_3', 'date_3',
         'expense_id',
-        'type', 'pay_by', 'pay_note', 'checks',
+        'type', 'pay_by', 'pay_note', 'checks', 'fund_id',
         'voided_at', 'voided_by', 'void_reason',
     ];
 
@@ -60,6 +60,11 @@ class Overtime extends Model
         static::saving(function (self $o) {
             $o->type = $o->type ?: \App\Support\OvertimePay::guessType($o->absent_employee_id ? (int) $o->absent_employee_id : null, $o->reason);
             $o->pay_by = $o->pay_by ?: 'cash';
+            // Paid with the salary, rejected, or moved to an office the fund does not cover: off its fund's list.
+            if ($o->fund_id && ! $o->isLockedForPay() && ($o->pay_by === 'salary' || $o->isRejected()
+                || ($o->isDirty('field_id') && ! OvertimeFund::find($o->fund_id)?->covers((int) $o->field_id)))) {
+                $o->fund_id = null;
+            }
         });
     }
 
@@ -81,6 +86,12 @@ class Overtime extends Model
     public function payout()
     {
         return $this->belongsTo(OvertimePayout::class, 'payout_id');
+    }
+
+    /** The overtime fund whose list it is on, or that paid it (App\Services\Overtime\OvertimeFundList). */
+    public function fund()
+    {
+        return $this->belongsTo(OvertimeFund::class, 'fund_id');
     }
 
     /** Approved, not on a pay-out and not paid: money the company owes the guard. */

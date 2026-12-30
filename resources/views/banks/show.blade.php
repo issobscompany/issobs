@@ -50,6 +50,12 @@
                 <div class="small mt-1"><span class="badge bg-label-warning">GH₵ {{ number_format($held, 2) }} awaiting approval</span>
                     <span class="st-muted">from receipts not yet approved — held in the wallet; GH₵ {{ number_format(max(0, $bank->available()), 2) }} can be withdrawn or spent now.</span></div>
                 @endif
+                @if($bank->isCash() && ($released = $bank->releasedForOvertime()) > 0)
+                <div class="small mt-1"><span class="badge bg-label-warning">GH₵ {{ number_format($released, 2) }} released for overtime</span>
+                    <span class="st-muted">with
+                    @foreach(\App\Models\OvertimeFund::open()->where('bank_id', $bank->id)->orderBy('id')->get() as $f)@if(\App\Support\Access\Reach::route('overtime.funds.show'))<a href="{{ route('overtime.funds.show', $f) }}">{{ $f->held_by }}</a>@else{{ $f->held_by }}@endif{{ $loop->last ? '' : ', ' }}@endforeach;
+                    GH₵ {{ number_format(max(0, $bank->available()), 2) }} is free for other payments.</span></div>
+                @endif
             </div>
             @if($bank->is_active !== false)
             <div class="d-flex gap-2 no-print">
@@ -152,7 +158,7 @@
             <div class="col-lg-7">
                 <div class="card h-100"><div class="card-body">
                     <h6>{{ $bank->isWallet() ? 'Wallet balance check' : 'Cash count' }}</h6>
-                    <p class="small st-muted">{{ $bank->isWallet() ? 'Enter the balance the MoMo app / statement shows.' : 'Count the cash in the box and enter it.' }} Any difference should be explained; a Finance Manager posts it as an adjustment.</p>
+                    <p class="small st-muted">{{ $bank->isWallet() ? 'Enter the balance the MoMo app / statement shows.' : 'Count the cash in the box and enter it.' }} Any difference should be explained; a Finance Manager posts it as an adjustment.@if($bank->isCash() && ($released ?? 0) > 0) Count the GH₵ {{ number_format($released, 2) }} released for overtime too: the officers holding it are named above.@endif</p>
                     <div class="d-flex flex-wrap gap-3 align-items-end">
                         <div><label class="form-label small mb-0" for="counted">{{ $bank->isWallet() ? 'Balance on the wallet (GH₵)' : 'Cash counted (GH₵)' }}</label><input type="number" step="0.01" min="0" id="counted" class="form-control form-control-sm" style="width: 11rem"></div>
                         <div class="small">Books: <strong class="st-num">{{ $m($bank->total) }}</strong></div>

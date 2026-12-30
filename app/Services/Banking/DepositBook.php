@@ -517,6 +517,10 @@ class DepositBook
             throw ValidationException::withMessages([$errorField => $bank->name . ' only holds GH₵ ' . number_format((float) $bank->total, 2)
                 . ' — this money has already been spent from it, so it cannot be taken back out.']);
         }
+        if ($amount < 0 && $bank->isCash() && ($released = $bank->releasedForOvertime()) > 0 && $balance < $released - 0.004) {
+            throw ValidationException::withMessages([$errorField => 'GH₵ ' . number_format($released, 2) . ' of the cash in ' . $bank->name
+                . ' is released for overtime, so this money cannot be taken back out. Close the overtime fund first.']);
+        }
         BankTransaction::create([
             'bank_id' => $bank->id,
             'deposit_id' => $deposit->id,

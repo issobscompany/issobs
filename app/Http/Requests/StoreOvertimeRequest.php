@@ -40,6 +40,7 @@ class StoreOvertimeRequest extends FormRequest
             'type' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Support\OvertimePay::TYPES))],
             'pay_by' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\OvertimePay::PAY_BY))],
             'pay_note' => 'nullable|string|max:255',
+            'fund_id' => 'nullable|integer|exists:overtime_funds,id',   // the overtime fund it fills (cash only)
 
             // His own shift that day, when it is not marked yet (App\Support\Attendance\OwnShift); later = leave it.
             'own_status' => ['nullable', \Illuminate\Validation\Rule::in([...self::OWN_STATUSES, 'later'])],

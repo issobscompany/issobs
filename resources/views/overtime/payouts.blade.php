@@ -20,11 +20,12 @@
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
             <div>
                 <h3 class="text-primary mb-1"><i class="bx bx-money-withdraw me-1"></i> Overtime pay-outs</h3>
-                <div class="text-muted small">Approved overtime is paid per office and period — one expense and one payment — and the office ticks each guard as paid. Overtime the officer marked "with salary" goes on the month's salaries when they are generated.</div>
+                <div class="text-muted small">Cash is released for overtime first (Fund overtime), then approved overtime is paid out of it per office and period — one expense and one payment — and the office ticks each guard as paid. Overtime the officer marked "with salary" goes on the month's salaries when they are generated.</div>
             </div>
             <div class="d-flex gap-2">
                 @if($canFund)
                 <a href="{{ route('overtime.payouts.payrollCheck') }}" class="btn btn-outline-secondary btn-sm">Payroll check</a>
+                <a href="{{ route('overtime.funds.create') }}" class="btn btn-outline-primary btn-sm">Fund overtime</a>
                 <a href="{{ route('overtime.payouts.create') }}" class="btn btn-primary btn-sm">New pay-out</a>
                 <form method="POST" action="{{ route('overtime.payouts.settings') }}" class="d-flex align-items-center gap-1 ms-2" title="The amount new overtime entries start with">
                     @csrf
@@ -39,21 +40,66 @@
         @include('flash-messages')
 
         <div class="row g-3 mb-3">
-            <div class="col-md-4"><div class="card op-tile warn"><div class="card-body py-3">
+            <div class="col-md-6 col-xl-3"><div class="card op-tile"><div class="card-body py-3">
+                <div class="small text-muted">Released for overtime, not used yet</div>
+                <div class="fs-5 fw-bold">GH₵ {{ number_format($funds->sum('left_now'), 2) }}</div>
+                <div class="small text-muted">{{ $funds->count() }} open {{ \Illuminate\Support\Str::plural('fund', $funds->count()) }}</div>
+            </div></div></div>
+            <div class="col-md-6 col-xl-3"><div class="card op-tile warn"><div class="card-body py-3">
                 <div class="small text-muted">Overtime owed (approved, not yet paid out)</div>
                 <div class="fs-5 fw-bold">GH₵ {{ number_format($owed->sum('amount'), 2) }}</div>
                 <div class="small text-muted">{{ $owed->count() }} {{ \Illuminate\Support\Str::plural('entry', $owed->count()) }} · {{ $owedByOffice->count() }} {{ \Illuminate\Support\Str::plural('office', $owedByOffice->count()) }}</div>
             </div></div></div>
-            <div class="col-md-4"><div class="card op-tile held"><div class="card-body py-3">
-                <div class="small text-muted">Cash held by officers, not yet paid to guards</div>
+            <div class="col-md-6 col-xl-3"><div class="card op-tile held"><div class="card-body py-3">
+                <div class="small text-muted">On pay-outs, not yet handed to guards</div>
                 <div class="fs-5 fw-bold">GH₵ {{ number_format($held->sum('unpaid_amount'), 2) }}</div>
                 <div class="small text-muted">{{ $held->count() }} open cash {{ \Illuminate\Support\Str::plural('pay-out', $held->count()) }}</div>
             </div></div></div>
-            <div class="col-md-4"><div class="card op-tile"><div class="card-body py-3">
+            <div class="col-md-6 col-xl-3"><div class="card op-tile"><div class="card-body py-3">
                 <div class="small text-muted">Paid out (open and closed pay-outs listed)</div>
                 <div class="fs-5 fw-bold">GH₵ {{ number_format($payouts->where('status', '!=', 'cancelled')->sum(fn ($p) => (float) $p->total - (float) $p->returned), 2) }}</div>
                 <div class="small text-muted">after money returned</div>
             </div></div></div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header py-2"><h6 class="mb-0">Money released for overtime</h6></div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Fund</th><th>For</th><th>Given to</th><th>Released</th><th>Held in</th><th class="op-num">Amount</th><th class="op-num">Paid</th><th class="op-num">Left</th><th>Filled with entries</th><th></th></tr></thead>
+                    <tbody>
+                    @forelse($funds as $f)
+                        <tr>
+                            <td>#{{ $f->id }}</td>
+                            <td>{{ $f->officeLabel() }}</td>
+                            <td>{{ $f->held_by }}</td>
+                            <td>{{ $f->released_on->format('d M Y') }}</td>
+                            <td>{{ $f->bank?->name }}</td>
+                            <td class="op-num">{{ number_format($f->amount, 2) }}</td>
+                            <td class="op-num">{{ number_format($f->amount - $f->left_now, 2) }}</td>
+                            <td class="op-num fw-semibold">{{ number_format($f->left_now, 2) }}</td>
+                            <td>@include('overtime._fund_meter', ['f' => $f])</td>
+                            <td class="text-end"><a class="btn btn-sm btn-outline-primary py-0" href="{{ route('overtime.funds.show', $f) }}">Open</a></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="10" class="text-muted text-center py-3">No money is released for overtime.@if($canFund) <a href="{{ route('overtime.funds.create') }}">Fund overtime</a> before paying any in cash.@endif</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+            </div>
+            @if($closedFunds->isNotEmpty())
+            <details class="card-body py-2">
+                <summary class="small">Closed funds ({{ $closedFunds->count() }}{{ $closedFunds->count() === 30 ? ' most recent' : '' }}): open one to see everyone it paid</summary>
+                <div class="table-responsive"><table class="table table-sm mb-0 mt-2">
+                    <thead><tr><th>Fund</th><th>For</th><th>Given to</th><th>Released</th><th>Closed</th><th class="op-num">Amount</th><th class="op-num">Paid</th><th class="op-num">Not used</th><th></th></tr></thead>
+                    <tbody>@foreach($closedFunds as $f)<tr>
+                        <td>#{{ $f->id }}</td><td>{{ $f->officeLabel() }}</td><td>{{ $f->held_by }}</td><td>{{ $f->released_on->format('d M Y') }}</td><td>{{ $f->closed_at?->format('d M Y') }}</td>
+                        <td class="op-num">{{ number_format($f->amount, 2) }}</td><td class="op-num">{{ number_format($f->amount - $f->left_now, 2) }}</td><td class="op-num">{{ number_format($f->left_now, 2) }}</td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary py-0" href="{{ route('overtime.funds.show', $f) }}">Open</a></td>
+                    </tr>@endforeach</tbody>
+                </table></div>
+            </details>
+            @endif
         </div>
 
         <div class="card mb-3">

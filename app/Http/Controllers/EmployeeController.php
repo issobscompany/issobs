@@ -1194,8 +1194,6 @@ class EmployeeController extends Controller
         $declined = [];
         $approvedMoves = [];
 
-        // Who it goes to next: a head-office approver for employees.
-        $invoice_manager = \App\Models\User::find(\App\Support\EmployeeMovements::defaultApprover());
         $user = Auth::user();
 
         // The buttons on the pending page are shown by role; check the same here, so a
@@ -1224,69 +1222,22 @@ class EmployeeController extends Controller
                         $alreadyProcessed[] = ' employee: ' . $employee->id . ' (not your office)';
                         continue;
                     }
-                    $exists = employee::where('id', $employee->id)
-                        ->where('bran_status', 'approved')
-                        ->exists();
-                    if ($exists) {
+                    if (! \App\Support\Approvals\RecordApproval::employeeBranch($employee, $user)) {
                         $alreadyProcessed[] =  " employee: " . $employee->id;
                         continue;
                     }
-                    // update branch to approved, collection to approved and dates.
-                    $employee->bran_status = 'approved';
-                    $employee->user_id1 = $user->id;
-                    $employee->bran_date = now();
-
-                    $employee->assit_status = 'approved';
-                    $employee->ho_status = 'pending';
-                    $employee->user_id2 =  $invoice_manager?->id ?? $employee->user_id2;
-
-                    $employee->save();
-                    // return 'you are a Branch Manager';
-
                 }
 
             if($action == 'headOffice' )
                 {
-                    // // dd($client);
-                    $exists = employee::where('id', $employee->id)
-                        ->where('ho_status', 'approved')
-                        ->exists();
-                    if ($exists) {
+                    $approved = null;
+                    if (! \App\Support\Approvals\RecordApproval::employeeHeadOffice($employee, $user, $approved)) {
                         $alreadyProcessed[] =  " employee: " . $employee->id;
                         continue;
                     }
-
-                    $employee->ho_status = 'approved';
-                    $employee->user_id2 = $user->id;
-                    $employee->ho_date = now();
-
-                    // HR movements: approve what was waiting. A re-instatement is a re-instatement,
-                    // never a new recruit (nrrit used to log both).
-                    $movement = match (true) {
-                        $employee->status === 'Re-Instate' => \App\Support\EmployeeMovements::REINSTATEMENT,
-                        $employee->status === 'Terminated' => \App\Support\EmployeeMovements::TERMINATION,
-                        // An edit of someone already employed also comes back as Pending: that is
-                        // approving the edit, not a new recruit (no second hire).
-                        in_array($employee->status, ['Pending', null, ''], true)
-                            && ! \App\Models\EmployeeMovement::where('employee_id', $employee->id)->where('type', 'hire')->where('status', 'approved')->exists()
-                            => \App\Support\EmployeeMovements::HIRE,
-                        default => null,
-                    };
-                    if ($employee->status === 'Pending' || $employee->status === 'Re-Instate' || $employee->status === null || $employee->status === '') {
-                        $employee->status = 'Active';
-                    }
-
-                    $approved = \Illuminate\Support\Facades\DB::transaction(function () use ($employee, $movement) {
-                        $employee->save();
-
-                        return $movement ? \App\Support\EmployeeMovements::approve($employee, $movement) : null;
-                    });
                     if ($approved) {
                         $approvedMoves[] = $approved;
                     }
-
-                    // return 'you are at the head office';
-                    
                 }
 
 

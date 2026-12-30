@@ -437,7 +437,7 @@ system it is an account of kind **Cash** next to the banks, with the same ledger
 * Approved entries are **owed** (*Operations › Overtime › Pay-outs* shows what is owed by office). They no longer create
   expenses and never appear one by one on the bank payment screen.
 * **Finance raises one pay-out** for an office and chosen dates, ticks the entries, and picks how it is paid:
-  * **Cash, through the office officer** — from Main Cash (cash) or a bank (cheque/transfer) to the named officer;
+  * **Cash, from an overtime fund** — cash released to a named officer beforehand (*Overtime is funded first*, below);
   * **MoMo from head office** — from a bank by mobile money;
   * **With the monthly salary** — no money moves now; the entries are marked for that month's payroll.
 * For cash / MoMo the pay-out creates **one expense** (type *Overtime*, the office, the total) and **one payment**
@@ -458,6 +458,41 @@ system it is an account of kind **Cash** next to the banks, with the same ledger
   sub-offices, e.g. Tema + Shai Hills) sees its pay-outs and ticks its guards paid.
 * Expense reports now show overtime **when it is paid out** (one expense per pay-out, dated at the end of its period),
   not when each entry was approved. Overtime cost by date / client / guard is still on *Overtime › Reports*.
+
+### Overtime is funded first
+
+`bank → cash account → overtime fund → pay-outs → guards`, the same idea as *Fund salaries*.
+
+1. **Fund overtime** (Overtime › Fund overtime): choose the office (or all offices), the officer given the cash, and the cash
+   account. Use cash already in the account, withdraw from one or more banks (each line is recorded under *Transfers*), or
+   both. The page shows what is approved and owed, what is waiting for approval, and what is still to fund.
+2. **Fill it with entries**, like the pay list of a salary payment. On the fund's page tick cash overtime under *Add overtime to
+   this fund* (*Tick enough to fill* does it oldest first), or choose the fund on the entry itself on the daily page (step 4,
+   *cash today*). The page shows what is paid, listed, and still to fill. Entries may go over the fund: **Top up** then opens
+   with the missing amount filled in.
+3. **Approve & pay** from the fund's list. It gives the approvals still waiting (only with the user's own approval rights),
+   takes the money out as one expense and one payment per office, and marks the guards paid. All or nothing, and never more
+   than the fund has left. *Approve only* gives the approval without paying.
+4. **Close** the fund: count the cash handed back (a difference needs a note, and is corrected with an adjustment), then either
+   **return** it to the cash account, or **carry it forward** into a new fund for today or tomorrow, same office and officer.
+   Unpaid entries go along when carried forward; otherwise they come off the list, still owed.
+
+Everyone a fund paid stays on its list, also after it is closed (*Pay-outs › Closed funds*). **Undo payment** (Finance Manager,
+with a reason) puts the money back in the open fund and the entry back on the list. A pay-out raised on its own page can still
+draw on a fund; its entries join the list.
+
+Rules:
+
+* Released money is **still on the cash account's balance** but nothing else can spend it (`Bank::releasedForOvertime()`,
+  checked in `AccountBook::post()`). The account page shows how much is released and who holds it. Releasing is not an expense.
+* A fund pays its own office and sub-offices, and nothing dated before it was released.
+* Entries returned, or a pay-out cancelled, put the money back in the fund while it is open.
+* What a fund has used is always worked out from its pay-outs, so it cannot drift.
+* MoMo and with-salary pay-outs do not use a fund. Cash pay-outs made before this keep their old rules.
+* Who: the same as pay-outs (`banking.create`); an office sees its own funds.
+
+Code: `app/Services/Overtime/OvertimeFunds.php` (money), `OvertimeFundList.php` (its entries), `OvertimeFundController`,
+`overtime_funds`, `overtime_fund_lines`, `overtime_payouts.fund_id`, `overtimes.fund_id`. Tests: `tests/Feature/OvertimeFundTest.php`.
 
 ### After deploying
 

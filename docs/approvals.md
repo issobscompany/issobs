@@ -9,7 +9,23 @@ It appears in three places, all built from `App\Support\Approvals\ApprovalInbox`
 |---|---|
 | **Bell in the top bar** (every page using `x-sales-dashboard` / `x-hr-dashboard`) | Total waiting, and a drop-down with a line per type and stage and how long the oldest item has waited. Hidden for users who approve nothing. |
 | **"Waiting for your approval" strip** on the Accounts, HR and Operations dashboards | One tile per type and stage. **Not limited to the dashboard period**: an item waits until it is decided. |
-| **`/approvals`** (`approvals.index`) | Every waiting item, oldest first, grouped by type and stage. Expenses, overtime, fuel and maintenance can be approved or rejected right there (the existing approve / reject routes, which return to this page). Receipts, clients and employees link to their pending pages, where they are approved in bulk. |
+| **`/approvals`** (`approvals.index`) | Every waiting item, oldest first, grouped by type and stage. Expenses, overtime, fuel and maintenance can be approved or rejected right there (the existing approve / reject routes, which return to this page). Any items, of every type, can be ticked and approved together (below). |
+
+## Approving many at once
+
+Tick lines, a whole section (**Select all**, which includes the items past the 50 shown), or **Select everything**. A bar at
+the bottom shows how many are ticked, of what, and their total; **Approve** asks once and approves them all.
+
+* `POST /approvals` → `App\Support\Approvals\BulkApproval`. Ids go back through the query that lists the section, and each
+  record is checked again when it is locked, so nobody can approve what is not waiting for them. Items somebody else decided
+  meanwhile are left alone and counted in the message.
+* One stage at a time: an item given branch review here is not carried on to Finance approval by the same click.
+* Each item is saved on its own; one that cannot be approved is named and does not stop the others.
+* *Select everything* leaves out "At branch review", which is the branch's turn. Those sections have their own *Select all*.
+* What approving changes is in `RecordApproval`, which the pending pages of receipts, clients and employees use too.
+* Rejecting stays one at a time, because a rejection needs its reason.
+
+Tests: `tests/Feature/BulkApprovalTest.php`.
 
 ## Who sees what
 

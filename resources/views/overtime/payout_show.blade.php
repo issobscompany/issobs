@@ -33,6 +33,7 @@
             {{ \App\Models\OvertimePayout::METHODS[$p->method] ?? $p->method }}
             @if($p->method === 'payroll') · {{ $p->payroll_month?->format('F Y') }} salaries @endif
             @if($p->held_by) · cash given to <strong>{{ $p->held_by }}</strong> @endif
+            @if($p->fund) · from <a href="{{ route('overtime.funds.show', $p->fund) }}">{{ $p->fund->label() }}</a> @endif
             @if($p->payment) · paid from <a href="{{ route('banks.show', $p->bank_id) }}">{{ $p->bank?->name }}</a> (<a href="{{ route('money.payments.show', $p->payment_id) }}">payment #{{ $p->payment_id }}</a>) @endif
             · raised by {{ $p->user?->name }} {{ $p->created_at?->format('d M Y H:i') }}
         </div>
@@ -113,15 +114,17 @@
         @if($open && $canFund && $unpaid->isNotEmpty() && $p->method !== 'payroll')
         <div class="card mb-3 border-warning"><div class="card-body">
             <h6 class="mb-1">Return money not paid out</h6>
-            <p class="small text-muted mb-2">For guards who did not collect, or a MoMo that failed: tick them in the list above, choose where the money goes back, and give the reason. The entries become owed again and can go on the next pay-out.</p>
+            <p class="small text-muted mb-2">For guards who did not collect, or a MoMo that failed: tick them in the list above{{ $p->fund?->isOpen() ? '' : ', choose where the money goes back,' }} and give the reason. {{ $p->fund?->isOpen() ? 'The money goes back into ' . $p->fund->label() . '.' : '' }} The entries become owed again and can go on the next pay-out.</p>
             <form method="POST" action="{{ route('overtime.payouts.giveBack', $p) }}" class="row g-2" id="backForm" onsubmit="return confirm('Return the money for the ticked entries?');">
                 @csrf
                 {!! \App\Support\SubmissionGuard::field() !!}
                 <div id="backIds"></div>
+                @unless($p->fund?->isOpen())
                 <div class="col-md-4"><select name="bank_id" class="form-select form-select-sm" required>
                     @foreach($accounts as $a)<option value="{{ $a->id }}" @selected($a->id === $p->bank_id)>{{ $a->name }}</option>@endforeach
                 </select></div>
-                <div class="col-md-5"><input name="reason" class="form-control form-control-sm" maxlength="300" placeholder="Reason, e.g. guard absent on pay day" required></div>
+                @endunless
+                <div class="{{ $p->fund?->isOpen() ? 'col-md-9' : 'col-md-5' }}"><input name="reason" class="form-control form-control-sm" maxlength="300" placeholder="Reason, e.g. guard absent on pay day" required></div>
                 <div class="col-md-3"><button class="btn btn-sm btn-warning w-100" id="backBtn" data-loading disabled>Return ticked</button></div>
             </form>
         </div></div>
@@ -130,7 +133,7 @@
         @if($canCorrect && $p->status !== 'cancelled' && ($p->method === 'payroll' || ($paid->isEmpty() && (float) $p->returned == 0)))
         <div class="card border-danger"><div class="card-body">
             <h6 class="text-danger mb-1">Cancel this pay-out</h6>
-            <p class="small text-muted mb-2">Entered in error. {{ $p->payment_id ? 'The payment is reversed (the money goes back on ' . $p->bank?->name . '), the expense removed, and' : 'The' }} entries become owed again.</p>
+            <p class="small text-muted mb-2">Entered in error. {{ $p->payment_id ? 'The payment is reversed (the money goes back ' . ($p->fund?->isOpen() ? 'into ' . $p->fund->label() : 'on ' . $p->bank?->name) . '), the expense removed, and' : 'The' }} entries become owed again.</p>
             <form method="POST" action="{{ route('overtime.payouts.cancel', $p) }}" class="d-flex flex-wrap gap-2" onsubmit="return confirm('Cancel this pay-out?');">
                 @csrf
                 {!! \App\Support\SubmissionGuard::field() !!}

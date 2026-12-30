@@ -109,6 +109,7 @@ return [
             ['label' => 'Overtime', 'icon' => 'bx bx-time-five text-danger', 'items' => [
                 ['label' => 'Daily Entry', 'url' => 'overtime'],
                 ['label' => 'Reports', 'url' => 'overtime-report'],
+                ['label' => 'Fund overtime', 'route' => 'overtime.funds.create', 'can' => 'banking.create', 'active' => ['overtime-funds*']],
                 ['label' => 'Pay-outs', 'route' => 'overtime.payouts', 'active' => ['overtime-payouts*']],
             ]],
             ['label' => 'Fleet', 'icon' => 'bx bx-car text-info', 'items' => [

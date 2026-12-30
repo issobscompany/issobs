@@ -37,6 +37,7 @@ class UpdateOvertimeRequest extends FormRequest
             'type' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Support\OvertimePay::TYPES))],
             'pay_by' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Support\OvertimePay::PAY_BY))],
             'pay_note' => 'nullable|string|max:255',
+            'fund_id' => 'nullable|integer|exists:overtime_funds,id',   // the overtime fund it fills (cash only)
         ];
     }
 

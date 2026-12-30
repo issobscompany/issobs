@@ -35,6 +35,7 @@
                 <input type="radio" class="btn-check" name="mode" id="modeOther" value="other" @checked($modeSel !== 'expenses')>
                 <label class="btn btn-outline-primary" for="modeOther">Other payment (supplier, charges, …)</label>
                 <a href="{{ route('salary-funding.create') }}" class="btn btn-outline-primary">Fund salaries</a>
+                <a href="{{ route('overtime.funds.create') }}" class="btn btn-outline-primary">Fund overtime</a>
             </div>
 
             <div class="row g-3">
@@ -73,7 +74,7 @@
                                 <select name="bank_id" id="bank_id" class="form-select" required>
                                     <option value="">Choose…</option>
                                     @foreach($accounts as $a)
-                                        <option value="{{ $a->id }}" data-cash="{{ $a->cannotOverdraw() ? 1 : 0 }}" data-kind="{{ $a->kind }}" data-balance="{{ $a->isWallet() ? max(0, $a->available()) : (float) $a->total }}" @selected($bankSel === (string) $a->id)>{{ $a->label }} · {{ number_format($a->total, 2) }}</option>
+                                        <option value="{{ $a->id }}" data-cash="{{ $a->cannotOverdraw() ? 1 : 0 }}" data-kind="{{ $a->kind }}" data-balance="{{ $a->cannotOverdraw() ? max(0, $a->available()) : (float) $a->total }}" @selected($bankSel === (string) $a->id)>{{ $a->label }} · {{ number_format($a->total, 2) }}</option>
                                     @endforeach
                                 </select>
                             </div>

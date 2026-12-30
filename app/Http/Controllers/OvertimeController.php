@@ -9,6 +9,8 @@ use App\Models\employee;
 use App\Models\Field;
 use App\Models\Attendance;
 use App\Models\Overtime;
+use App\Services\Overtime\OvertimeFundList;
+use App\Services\Overtime\OvertimeFunds;
 use App\Support\Attendance\OwnShift;
 use App\Support\Attendance\Roster;
 use App\Support\Attendance\SheetMarker;
@@ -105,18 +107,22 @@ class OvertimeController extends Controller
             $date
         )->count();
 
+        // Open overtime funds these entries can fill (?fund=ID: opened from that fund).
+        $funds = app(OvertimeFunds::class)->forOffice(null)->filter(fn ($f) => $fields->contains(fn ($o) => $f->covers((int) $o->id)))->values();
+        $fundId = $request->integer('fund') ?: null;
+
         // HR managers get the page in the HR layout.
         if($user->inDepartment(\App\Models\Department::HR) && $user->roleIs(\App\Models\Role::MANAGER))
             {
             return view('hr.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
             'reasons', 'weekTotal', 'monthTotal', 'voided', 'ownOpen'
-        ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m')]);
+        ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m'), 'funds' => $funds, 'fundId' => $fundId]);
             }
         return view('overtime.index', compact(
             'date', 'fields', 'fieldId', 'day', 'night', 'dayTotal', 'nightTotal',
             'reasons', 'weekTotal', 'monthTotal', 'voided', 'ownOpen'
-        ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m')]);
+        ) + ['defaultAmount' => \App\Support\OvertimePay::defaultAmount(), 'missingDoubles' => $missingDoubles, 'missingMonth' => $date->format('Y-m'), 'funds' => $funds, 'fundId' => $fundId]);
     }
 
     /**
@@ -452,6 +458,7 @@ class OvertimeController extends Controller
         $this->ensureOtGuardIsFree($data);
         $ownStatus = $data['own_status'] ?? null;
         unset($data['own_status']);
+        $data['fund_id'] = $data['pay_by'] === 'cash' && ! empty($data['fund_id']) ? OvertimeFundList::fundFor((int) $data['fund_id'], (int) $data['field_id'])->id : null;
         $overtime = DB::transaction(function () use ($data, $ownStatus) {
             // His own shift that day, as answered in step 3. Before the entry: its checks look at it.
             if ($ownStatus && $ownStatus !== 'later') {
@@ -469,6 +476,10 @@ class OvertimeController extends Controller
                 'date_1' => now(),
             ]));
         });
+
+        if ($overtime->fund_id && ($fill = $overtime->fund->toFill()) < -0.004) {
+            session()->flash('warning', $overtime->fund->label() . ' is over-filled: top it up with GH₵ ' . number_format(-$fill, 2) . ', or take some entries off.');
+        }
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -518,7 +529,7 @@ class OvertimeController extends Controller
                 'ot' => $overtime, 'clients' => $clients, 'clientNames' => $clientNames,
                 'guardsByClient' => $guards->sortBy('name')->groupBy(fn ($g) => $clientNames[$g->client_id] ?? 'Not posted / other offices')->sortKeys(),
                 'guards' => $guards->sortBy('name')->values(), 'reasons' => Overtime::REASONS, 'hrLayout' => $hrLayout,
-                'officers' => $officers,
+                'officers' => $officers, 'funds' => app(OvertimeFunds::class)->forOffice((int) $overtime->field_id),
             ]);
         }
         if (! $overtime->isEditableBy(Auth::user())) {
@@ -550,6 +561,8 @@ class OvertimeController extends Controller
             'phone_number' => $overtime->phone_number,
             'pay_by' => $overtime->pay_by,
             'pay_note' => $overtime->pay_note,
+            'fund_id' => $overtime->fund_id,
+            'fund_text' => $overtime->fund?->label(),
             'reviewed' => $overtime->status_2 !== null || $overtime->status_3 !== null,
         ]);
     }
@@ -568,6 +581,10 @@ class OvertimeController extends Controller
         $this->ensureOtGuardIsFree($data, $overtime->id);
         // Type and pay route left out of the request stay as they are.
         $data = array_filter($data, fn ($v, $k) => ! in_array($k, ['type', 'pay_by'], true) || $v !== null, ARRAY_FILTER_USE_BOTH);
+
+        if (! empty($data['fund_id'])) {   // left out of the request: stays on the fund it is on
+            $data['fund_id'] = ($data['pay_by'] ?? $overtime->pay_by) === 'cash' ? OvertimeFundList::fundFor((int) $data['fund_id'], (int) $data['field_id'])->id : null;
+        }
 
         $reviewed = $overtime->status_2 !== null || $overtime->status_3 !== null;
         if ($reviewed) {

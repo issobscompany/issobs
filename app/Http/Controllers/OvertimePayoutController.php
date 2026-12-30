@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Bank;
 use App\Models\Field;
 use App\Models\Overtime;
+use App\Models\OvertimeFund;
 use App\Models\OvertimePayout;
+use App\Services\Overtime\OvertimeFunds;
 use App\Services\Overtime\OvertimePayouts;
 use App\Support\SubmissionGuard;
 use Carbon\Carbon;
@@ -14,12 +16,12 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
 /**
- * Overtime pay-outs: finance pays an office's approved overtime for a period in one go;
- * the office records each guard as paid. See App\Services\Overtime\OvertimePayouts.
+ * Overtime pay-outs: finance pays an office's approved overtime for a period in one go, cash
+ * from an overtime fund (OvertimeFundController); the office records each guard as paid. See App\Services\Overtime\OvertimePayouts.
  */
 class OvertimePayoutController extends Controller
 {
-    public function __construct(private OvertimePayouts $payouts)
+    public function __construct(private OvertimePayouts $payouts, private OvertimeFunds $funds)
     {
         $this->middleware('auth');
     }
@@ -50,8 +52,14 @@ class OvertimePayoutController extends Controller
         $canFund = $this->canFund();
 
         $defaultAmount = \App\Support\OvertimePay::defaultAmount();
+        // Money released for overtime: the open funds this user may see (all-office funds are head office's).
+        $funds = $this->funds->forOffice(null)->filter(fn (OvertimeFund $f) => $allowed === null || in_array((int) $f->field_id, $allowed, true))->values();
 
-        return view('overtime.payouts', compact('owed', 'owedByOffice', 'payouts', 'held', 'status', 'canFund', 'defaultAmount'));
+        $closedFunds = OvertimeFund::with(['field', 'bank'])->where('status', 'closed')
+            ->when($allowed !== null, fn ($q) => $q->whereIn('field_id', $allowed ?: [0]))->orderByDesc('closed_at')->limit(30)->get()
+            ->each(fn (OvertimeFund $f) => $f->setAttribute('left_now', $f->left()));
+
+        return view('overtime.payouts', compact('closedFunds', 'funds', 'owed', 'owedByOffice', 'payouts', 'held', 'status', 'canFund', 'defaultAmount'));
     }
 
     public function create(Request $request)
@@ -62,9 +70,12 @@ class OvertimePayoutController extends Controller
         $from = $this->date($request->input('from')) ?? now()->startOfWeek();
         $to = $this->date($request->input('to')) ?? now();
         $entries = $fieldId ? $this->payouts->owed([$fieldId], $from, $to) : collect();
-        $accounts = Bank::operating()->orderByRaw("CASE WHEN kind = 'cash' THEN 0 ELSE 1 END")->orderBy('name')->get();
+        // Cash comes from a fund; MoMo from a bank or the wallet.
+        $accounts = OvertimeFunds::sources();
+        $funds = $fieldId ? $this->funds->forOffice($fieldId) : collect();
+        $fundId = $request->integer('fund') ?: null;
 
-        return view('overtime.payout_create', compact('fields', 'fieldId', 'from', 'to', 'entries', 'accounts'));
+        return view('overtime.payout_create', compact('funds', 'fundId', 'fields', 'fieldId', 'from', 'to', 'entries', 'accounts'));
     }
 
     public function store(Request $request, SubmissionGuard $guard)
@@ -77,14 +88,15 @@ class OvertimePayoutController extends Controller
             'method' => ['required', Rule::in(array_keys(OvertimePayout::METHODS))],
             'overtime_ids' => ['required', 'array', 'min:1'],
             'overtime_ids.*' => ['integer'],
-            'bank_id' => ['required_unless:method,payroll', 'nullable', 'integer', 'exists:banks,id'],
+            'fund_id' => ['required_if:method,cash', 'nullable', 'integer', 'exists:overtime_funds,id'],
+            'bank_id' => ['required_if:method,momo', 'nullable', 'integer', 'exists:banks,id'],
             'pay_method' => ['nullable', Rule::in(['cheque', 'transfer'])],
             'reference' => ['nullable', 'string', 'max:60'],
-            'held_by' => ['required_if:method,cash', 'nullable', 'string', 'max:120'],
             'payment_date' => ['nullable', 'date', 'before_or_equal:today'],
             'payroll_month' => ['required_if:method,payroll', 'nullable', 'date_format:Y-m'],
             'notes' => ['nullable', 'string', 'max:500'],
-        ], [], ['bank_id' => 'account the money comes from', 'held_by' => 'officer given the cash', 'overtime_ids' => 'overtime entries']);
+        ], ['fund_id.required_if' => 'Choose the overtime fund this cash comes from. Fund overtime first if there is none.'],
+            ['bank_id' => 'account the money comes from', 'overtime_ids' => 'overtime entries']);
         if (! empty($data['payroll_month'])) {
             $data['payroll_month'] = $data['payroll_month'] . '-01';
         }
@@ -93,14 +105,14 @@ class OvertimePayoutController extends Controller
             $p = $this->payouts->create($data);
 
             return redirect()->route('overtime.payouts.show', $p)->with('success', $p->label() . ' created: GH₵ ' . number_format($p->total, 2)
-                . ($p->method === 'payroll' ? ' to be paid with the ' . $p->payroll_month->format('F Y') . ' salaries.' : ' paid from ' . $p->bank?->name . '. Tick each guard as they are paid.'));
+                . ($p->method === 'payroll' ? ' to be paid with the ' . $p->payroll_month->format('F Y') . ' salaries.' : ' paid from ' . ($p->fund ? $p->fund->label() . ' (GH₵ ' . number_format($p->fund->left(), 2) . ' left)' : $p->bank?->name) . '. Tick each guard as they are paid.'));
         });
     }
 
     public function show(OvertimePayout $payout)
     {
         $this->mustSee($payout);
-        $payout->load(['field', 'bank', 'payment', 'expense', 'user']);
+        $payout->load(['field', 'bank', 'fund.field', 'fund.bank', 'payment', 'expense', 'user']);
         $entries = $payout->entries()->with(['otEmployee', 'client', 'absentEmployee'])->orderBy('entry_date')->orderBy('shift')->get();
         $accounts = Bank::operating()->orderByRaw("CASE WHEN kind = 'cash' THEN 0 ELSE 1 END")->orderBy('name')->get();
         $check = $payout->method === 'payroll' && $payout->status !== 'cancelled'
@@ -126,12 +138,12 @@ class OvertimePayoutController extends Controller
     public function giveBack(Request $request, OvertimePayout $payout, SubmissionGuard $guard)
     {
         abort_unless($this->canFund(), 403);
-        $request->validate(['overtime_ids' => ['required', 'array'], 'bank_id' => ['required', 'integer', 'exists:banks,id'], 'reason' => ['required', 'string', 'max:300']]);
+        $request->validate(['overtime_ids' => ['required', 'array'], 'bank_id' => [$payout->fund?->isOpen() ? 'nullable' : 'required', 'integer', 'exists:banks,id'], 'reason' => ['required', 'string', 'max:300']]);
 
         return $guard->once($request, 'overtime_give_back', function () use ($request, $payout) {
             $amount = $this->payouts->giveBack($payout, (array) $request->input('overtime_ids'), $request->integer('bank_id'), (string) $request->input('reason'));
 
-            return redirect()->route('overtime.payouts.show', $payout)->with('success', 'GH₵ ' . number_format($amount, 2) . ' returned. Those entries are owed again and can go on the next pay-out.');
+            return redirect()->route('overtime.payouts.show', $payout)->with('success', 'GH₵ ' . number_format($amount, 2) . ' returned' . ($payout->fund?->isOpen() ? ' to ' . $payout->fund->label() : '') . '. Those entries are owed again and can go on the next pay-out.');
         });
     }
 
@@ -142,7 +154,7 @@ class OvertimePayoutController extends Controller
         return $guard->once($request, 'overtime_payout_cancel', function () use ($request, $payout) {
             $this->payouts->cancel($payout, (string) $request->input('cancel_reason'));
 
-            return redirect()->route('overtime.payouts.show', $payout)->with('success', 'Pay-out cancelled. Its entries are owed again' . ($payout->payment_id ? ' and the money is back on the account.' : '.'));
+            return redirect()->route('overtime.payouts.show', $payout)->with('success', 'Pay-out cancelled. Its entries are owed again' . ($payout->payment_id ? ($payout->fund?->isOpen() ? ' and the money is back in ' . $payout->fund->label() . '.' : ' and the money is back on the account.') : '.'));
         });
     }
 

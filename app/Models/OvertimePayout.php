@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * One overtime pay-out: an office's approved overtime for a period, paid in one go.
  *
- *  cash     one payment (bank or Main Cash) to the office officer, who pays each guard;
+ *  cash     taken from an overtime fund (cash released to an officer beforehand, OvertimeFund):
+ *           one payment from the fund's cash account; the officer pays each guard;
  *  momo     one payment from a bank by mobile money; each guard's transfer is ticked off;
  *  payroll  no money moves now: the entries are paid with the salaries of payroll_month.
  *
@@ -17,12 +18,12 @@ use Illuminate\Database\Eloquent\Model;
 class OvertimePayout extends Model
 {
     public const METHODS = [
-        'cash' => 'Cash, through the office officer',
+        'cash' => 'Cash, from an overtime fund',
         'momo' => 'MoMo from head office',
         'payroll' => 'With the monthly salary',
     ];
 
-    protected $fillable = ['field_id', 'period_from', 'period_to', 'method', 'payroll_month', 'bank_id', 'held_by', 'total', 'notes', 'user_id'];
+    protected $fillable = ['field_id', 'period_from', 'period_to', 'method', 'payroll_month', 'bank_id', 'fund_id', 'held_by', 'total', 'notes', 'user_id'];
 
     protected $casts = [
         'period_from' => 'date',
@@ -44,6 +45,12 @@ class OvertimePayout extends Model
     public function bank()
     {
         return $this->belongsTo(Bank::class);
+    }
+
+    /** The overtime fund a cash pay-out drew on (none on pay-outs made before funds). */
+    public function fund()
+    {
+        return $this->belongsTo(OvertimeFund::class, 'fund_id');
     }
 
     public function payment()

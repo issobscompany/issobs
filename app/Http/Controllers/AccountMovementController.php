@@ -293,6 +293,11 @@ class AccountMovementController extends Controller
 
     public function cancelPayment(Request $request, AccountPayment $payment, SubmissionGuard $guard)
     {
+        // Money from an overtime fund: the pay-out, its entries and the fund have to be undone with it.
+        $payout = \App\Models\OvertimePayout::where('payment_id', $payment->id)->whereNotNull('fund_id')->where('status', '!=', 'cancelled')->first();
+        if ($payout) {
+            return redirect()->route('overtime.payouts.show', $payout)->with('error', 'Payment #' . $payment->id . ' belongs to this overtime pay-out: cancel it, or return the entries not paid, here.');
+        }
 
         return $guard->once($request, 'account_payment_cancel', function () use ($request, $payment) {
             $this->book->cancelPayment($payment, (string) $request->input('cancel_reason'));

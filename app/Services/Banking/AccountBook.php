@@ -392,6 +392,12 @@ class AccountBook
                 . ', but GH₵ ' . number_format($bank->awaitingApproval(), 2) . ' of it is from receipts not yet approved — only GH₵ '
                 . number_format(max(0, $bank->available()), 2) . ' can be used now.']);
         }
+        if (! $allowShort && $amount < 0 && $channel !== 'adjustment' && $bank->isCash() && ($released = $bank->releasedForOvertime()) > 0 && $balance < $released - 0.004) {
+            // Released for overtime: only its own pay-outs spend it. (A cash count is still corrected.)
+            throw ValidationException::withMessages([$errorField ?? 'amount' => $bank->name . ' holds GH₵ ' . number_format((float) $bank->total, 2)
+                . ', but GH₵ ' . number_format($released, 2) . ' of it is released for overtime — only GH₵ '
+                . number_format(max(0, $bank->available()), 2) . ' can be used now. Fund it from a bank, or close the overtime fund first.']);
+        }
 
         $line = BankTransaction::create(array_merge([
             'bank_id' => $bank->id,
