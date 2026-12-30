@@ -249,6 +249,65 @@ class OvertimePay
         return $out;
     }
 
+    /**
+     * Overtime report: overtime worked between two dates, per guard, for one way of paying it.
+     *              with salary                          cash (or MoMo)
+     *   waiting    not approved by Finance yet          the same
+     *   approved   approved, no salary carries it yet   approved and owed
+     *   out        on a salary not paid yet             taken out, not handed to the guard yet
+     *   paid       that salary has been paid            handed to the guard
+     * Rejected entries are left out.
+     *
+     * @return array{guards: \Illuminate\Support\Collection, totals: array<string, float|int>}
+     */
+    public static function paySummary(CarbonInterface $from, CarbonInterface $to, string $payBy): array
+    {
+        $entries = Overtime::with(['otEmployee:id,name', 'field:id,name', 'payout'])
+            ->where(fn ($q) => $payBy === 'salary' ? $q->where('pay_by', 'salary') : $q->where('pay_by', '!=', 'salary')->orWhereNull('pay_by'))
+            ->whereDate('entry_date', '>=', $from->toDateString())->whereDate('entry_date', '<=', $to->toDateString())
+            ->get()->reject(fn (Overtime $o) => $o->isRejected());
+
+        // Which of those months' salaries are paid already: "Y-m" => [employee id => name].
+        $paid = $entries->filter(fn ($o) => $o->payout?->payroll_month)->groupBy(fn ($o) => $o->payout->payroll_month->format('Y-m'))
+            ->map(fn ($rows, $ym) => self::paidSalaries($rows->pluck('ot_employee_id')->unique()->all(), $ym . '-01'));
+        $stateOf = fn (Overtime $o) => match (true) {
+            $payBy === 'cash' && $o->disbursed_at !== null => 'paid',
+            ! $o->isFullyApproved() => 'waiting',
+            $payBy === 'cash' => $o->payout_id ? 'out' : 'approved',
+            ! $o->payout?->payroll_month => 'approved',
+            isset($paid[$o->payout->payroll_month->format('Y-m')][(int) $o->ot_employee_id]) => 'paid',
+            default => 'out',
+        };
+        $states = ['waiting', 'approved', 'out', 'paid'];
+
+        $guards = $entries->groupBy('ot_employee_id')->map(function ($rows) use ($stateOf, $states, $payBy) {
+            $by = $rows->groupBy($stateOf);
+            $g = [
+                'name' => $rows->first()->otEmployee?->name ?? 'Employee #' . $rows->first()->ot_employee_id,
+                'office' => $rows->map(fn ($o) => $o->field?->name)->filter()->unique()->implode(', '),
+                'entries' => $rows->count(),
+                'total' => round((float) $rows->sum('amount'), 2),
+                // Salary months, or how the cash was paid (Cash, MoMo).
+                'how' => $payBy === 'cash'
+                    ? $rows->whereNotNull('disbursed_at')->map(fn ($o) => $o->disbursed_method === 'payment' ? 'Bank & cash' : (Overtime::DISBURSE_METHODS[$o->disbursed_method] ?? 'Cash'))->unique()->implode(', ')
+                    : $rows->map(fn ($o) => $o->payout?->payroll_month)->filter()->sort()->map(fn ($d) => $d->format('M Y'))->unique()->implode(', '),
+            ];
+            foreach ($states as $s) {
+                $g[$s] = round((float) ($by[$s] ?? collect())->sum('amount'), 2);
+            }
+
+            return $g;
+        })->sortBy([['total', 'desc'], ['name', 'asc']])->values();
+
+        $totals = ['entries' => $guards->sum('entries'), 'total' => round($guards->sum('total'), 2)];
+        foreach ($states as $s) {
+            $totals[$s] = round($guards->sum($s), 2);
+            $totals[$s . '_guards'] = $guards->where($s, '>', 0)->count();
+        }
+
+        return compact('guards', 'totals');
+    }
+
     /** Can change the default amount per shift: head-office finance (they fund pay-outs). */
     public static function canManage(?User $user): bool
     {

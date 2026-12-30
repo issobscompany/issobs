@@ -708,28 +708,37 @@ class OvertimeController extends Controller
         $total = (clone $base)->sum('amount');
         $count = (clone $base)->count();
 
+        // Every figure is also split by how it is paid: cash (or MoMo), and with the salary.
+        $split = DB::raw("SUM(CASE WHEN pay_by = 'salary' THEN amount ELSE 0 END) as salary_total");
+        $byPay = [];
+        foreach (['cash', 'salary'] as $way) {
+            $q = self::paidBy(clone $base, $way);
+            $byPay[$way] = ['total' => (float) (clone $q)->sum('amount'), 'count' => $q->count(), 'projection' => $this->projectNextPeriod($period, $anchor, $way)];
+        }
+        $rejectedTotal = (float) (clone $base)->where(fn ($q) => $q->where('status_1', 'rejected')->orWhere('status_2', 'rejected')->orWhere('status_3', 'rejected'))->sum('amount');
+
         $byField = (clone $base)->join('fields', 'fields.id', '=', 'overtimes.field_id')
-            ->select('fields.id as field_id', 'fields.name as field_name', DB::raw('SUM(amount) as total'), DB::raw('COUNT(*) as cnt'))
+            ->select('fields.id as field_id', 'fields.name as field_name', DB::raw('SUM(amount) as total'), $split, DB::raw('COUNT(*) as cnt'))
             ->groupBy('fields.id', 'fields.name')->orderByDesc('total')->get();
 
-        $byShift = (clone $base)->select('shift', DB::raw('SUM(amount) as total'), DB::raw('COUNT(*) as cnt'))
+        $byShift = (clone $base)->select('shift', DB::raw('SUM(amount) as total'), $split, DB::raw('COUNT(*) as cnt'))
             ->groupBy('shift')->get();
 
         // For reasons, count distinct absent employees (people who didn't go to work)
         $byReason = (clone $base)
             ->whereNotNull('absent_employee_id')
-            ->select('reason', DB::raw('COUNT(DISTINCT absent_employee_id) as cnt'), DB::raw('SUM(amount) as total'))
+            ->select('reason', DB::raw('COUNT(DISTINCT absent_employee_id) as cnt'), DB::raw('SUM(amount) as total'), $split)
             ->groupBy('reason')
             ->orderByDesc('cnt')
             ->get();
 
         $topClients = (clone $base)->join('clients', 'clients.id', '=', 'overtimes.client_id')
-            ->select('clients.id', 'clients.business_name', 'clients.name', DB::raw('SUM(amount) as total'), DB::raw('COUNT(*) as cnt'))
+            ->select('clients.id', 'clients.business_name', 'clients.name', DB::raw('SUM(amount) as total'), $split, DB::raw('COUNT(*) as cnt'))
             ->groupBy('clients.id', 'clients.business_name', 'clients.name')
             ->orderByDesc('total')->limit(10)->get();
 
         $topEmployees = (clone $base)->join('employees', 'employees.id', '=', 'overtimes.ot_employee_id')
-            ->select('employees.id', 'employees.name', DB::raw('SUM(amount) as total'), DB::raw('COUNT(*) as cnt'))
+            ->select('employees.id', 'employees.name', DB::raw('SUM(amount) as total'), $split, DB::raw('COUNT(*) as cnt'))
             ->groupBy('employees.id', 'employees.name')
             ->orderByDesc('total')->limit(10)->get();
 
@@ -743,17 +752,20 @@ class OvertimeController extends Controller
         // exposure at a glance (see DESIGN.md for the reasoning).
         $projection = $this->projectNextPeriod($period, $anchor);
 
+        // Per guard, paid in cash and paid with the salary: waiting, approved, on its way, paid.
+        $paySummaries = ['cash' => \App\Support\OvertimePay::paySummary($from, $to, 'cash'), 'salary' => \App\Support\OvertimePay::paySummary($from, $to, 'salary')];
+
          if($user->inDepartment(\App\Models\Department::HR) && $user->roleIs(\App\Models\Role::MANAGER))
             {
                 return view('hr.report', compact(
                     'period', 'anchor', 'from', 'to', 'total', 'count',
-                    'byField', 'byShift', 'byReason', 'topClients', 'topEmployees', 'trend', 'trendLabels', 'projection'
+                    'byField', 'byShift', 'byReason', 'topClients', 'topEmployees', 'trend', 'trendLabels', 'projection', 'paySummaries', 'byPay', 'rejectedTotal'
                 ));
             }
 
         return view('overtime.report', compact(
             'period', 'anchor', 'from', 'to', 'total', 'count',
-            'byField', 'byShift', 'byReason', 'topClients', 'topEmployees', 'trend', 'trendLabels', 'projection'
+            'byField', 'byShift', 'byReason', 'topClients', 'topEmployees', 'trend', 'trendLabels', 'projection', 'paySummaries', 'byPay', 'rejectedTotal'
         ));
     }
 
@@ -930,7 +942,7 @@ class OvertimeController extends Controller
         return response()->json(['clients' => $clients]);
     }
 
-    protected function projectNextPeriod(string $period, Carbon $anchor): float
+    protected function projectNextPeriod(string $period, Carbon $anchor, ?string $payBy = null): float
     {
         $samples = [];
 
@@ -965,9 +977,19 @@ class OvertimeController extends Controller
                 $to = $anchor->copy()->subMonths($i)->endOfMonth();
             }
 
-            $samples[] = Overtime::whereBetween('entry_date', [$from, $to])->sum('amount');
+            $samples[] = self::paidBy(Overtime::whereBetween('entry_date', [$from, $to]), $payBy)->sum('amount');
         }
 
         return $samples ? round(array_sum($samples) / count($samples), 2) : 0.0;
+    }
+
+    /** Only overtime paid with the salary, or only cash (anything else); null = all. */
+    private static function paidBy($q, ?string $way)
+    {
+        return match ($way) {
+            'salary' => $q->where('pay_by', 'salary'),
+            'cash' => $q->where(fn ($w) => $w->where('pay_by', '!=', 'salary')->orWhereNull('pay_by')),
+            default => $q,
+        };
     }
 }

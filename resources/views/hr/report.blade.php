@@ -40,14 +40,7 @@
             <div class="col-auto text-muted small pb-1">Showing: {{ $from->format('d M Y') }} &ndash; {{ $to->format('d M Y') }}</div>
         </form>
 
-        <div class="row g-3 mb-4">
-            <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">TOTAL OVERTIME</small><div class="value">GH&#x20B5; {{ number_format($total,2) }}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">ENTRIES</small><div class="value">{{ $count }}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">AVG PER ENTRY</small><div class="value">GH&#x20B5; {{ $count ? number_format($total / $count, 2) : '0.00' }}</div></div></div>
-            <div class="col-lg-3 col-6"><div class="rep-kpi"><small class="text-muted">PROJECTED NEXT {{ strtoupper($period) }}</small><div class="value text-primary">GH&#x20B5; {{ number_format($projection,2) }}</div>
-                <small class="text-muted">avg of last 4 {{ $period }} periods</small>
-            </div></div>
-        </div>
+        @include('overtime._report_totals')
 
         <div class="row g-3 mb-4">
             <div class="col-lg-8">
@@ -70,12 +63,12 @@
                     <div class="card-header">By Field Office</div>
                     <div class="table-responsive">
                         <table class="table table-sm mb-0">
-                            <thead><tr><th>Office</th><th>Entries</th><th>Total</th></tr></thead>
+                            <thead><tr><th>Office</th><th>Entries</th><th>Cash</th><th>With salary</th><th>Total</th></tr></thead>
                             <tbody>
                                 @forelse($byField as $row)
-                                <tr class="ot-drill-row" data-type="field" data-field-id="{{ $row->field_id }}"><td>{{ $row->field_name }}</td><td>{{ $row->cnt }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
+                                <tr class="ot-drill-row" data-type="field" data-field-id="{{ $row->field_id }}"><td>{{ $row->field_name }}</td><td>{{ $row->cnt }}</td><td>{{ number_format($row->total - $row->salary_total,2) }}</td><td>{{ number_format($row->salary_total,2) }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
                                 @empty
-                                <tr><td colspan="3" class="text-muted text-center py-3">No data for this period.</td></tr>
+                                <tr><td colspan="5" class="text-muted text-center py-3">No data for this period.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
@@ -87,12 +80,12 @@
                     <div class="card-header">By Reason</div>
                     <div class="table-responsive">
                         <table class="table table-sm mb-0">
-                            <thead><tr><th>Reason</th><th>Entries</th><th>Total</th></tr></thead>
+                            <thead><tr><th>Reason</th><th>Entries</th><th>Cash</th><th>With salary</th><th>Total</th></tr></thead>
                             <tbody>
                                 @forelse($byReason as $row)
-                                <tr class="ot-drill-row" data-type="reason" data-key="{{ $row->reason }}"><td>{{ $row->reason ?: '-' }}</td><td>{{ $row->cnt }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
+                                <tr class="ot-drill-row" data-type="reason" data-key="{{ $row->reason }}"><td>{{ $row->reason ?: '-' }}</td><td>{{ $row->cnt }}</td><td>{{ number_format($row->total - $row->salary_total,2) }}</td><td>{{ number_format($row->salary_total,2) }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
                                 @empty
-                                <tr><td colspan="3" class="text-muted text-center py-3">No data for this period.</td></tr>
+                                <tr><td colspan="5" class="text-muted text-center py-3">No data for this period.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
@@ -107,12 +100,12 @@
                     <div class="card-header">Top 10 Clients / Sites (by overtime cost)</div>
                     <div class="table-responsive">
                         <table class="table table-sm mb-0">
-                            <thead><tr><th>Client</th><th>Entries</th><th>Total</th></tr></thead>
+                            <thead><tr><th>Client</th><th>Entries</th><th>Cash</th><th>With salary</th><th>Total</th></tr></thead>
                             <tbody>
                                 @forelse($topClients as $row)
-                                <tr class="ot-drill-row" data-type="client" data-client-id="{{ $row->id }}" data-client-name="{{ $row->business_name ?: $row->name }}"><td>{{ $row->business_name ?: $row->name }}</td><td>{{ $row->cnt }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
+                                <tr class="ot-drill-row" data-type="client" data-client-id="{{ $row->id }}" data-client-name="{{ $row->business_name ?: $row->name }}"><td>{{ $row->business_name ?: $row->name }}</td><td>{{ $row->cnt }}</td><td>{{ number_format($row->total - $row->salary_total,2) }}</td><td>{{ number_format($row->salary_total,2) }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
                                 @empty
-                                <tr><td colspan="3" class="text-muted text-center py-3">No data for this period.</td></tr>
+                                <tr><td colspan="5" class="text-muted text-center py-3">No data for this period.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
@@ -124,12 +117,12 @@
                     <div class="card-header">Top 10 Guards (by overtime earned)</div>
                     <div class="table-responsive">
                         <table class="table table-sm mb-0">
-                            <thead><tr><th>Employee</th><th>Entries</th><th>Total</th></tr></thead>
+                            <thead><tr><th>Employee</th><th>Entries</th><th>Cash</th><th>With salary</th><th>Total</th></tr></thead>
                             <tbody>
                                 @forelse($topEmployees as $row)
-                                <tr class="ot-drill-row" data-type="employee" data-employee-id="{{ $row->id }}" data-employee-name="{{ $row->name }}"><td>{{ $row->name }}</td><td>{{ $row->cnt }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
+                                <tr class="ot-drill-row" data-type="employee" data-employee-id="{{ $row->id }}" data-employee-name="{{ $row->name }}"><td>{{ $row->name }}</td><td>{{ $row->cnt }}</td><td>{{ number_format($row->total - $row->salary_total,2) }}</td><td>{{ number_format($row->salary_total,2) }}</td><td>GH&#x20B5; {{ number_format($row->total,2) }}</td></tr>
                                 @empty
-                                <tr><td colspan="3" class="text-muted text-center py-3">No data for this period.</td></tr>
+                                <tr><td colspan="5" class="text-muted text-center py-3">No data for this period.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
@@ -137,6 +130,9 @@
                 </div>
             </div>
         </div>
+
+        @include('overtime._pay_summary', ['kind' => 'cash', 'sum' => $paySummaries['cash']])
+        @include('overtime._pay_summary', ['kind' => 'salary', 'sum' => $paySummaries['salary']])
 
         <div class="alert alert-info">
             <i class="bx bx-info-circle"></i> Fully-approved overtime entries in this window are already reflected under

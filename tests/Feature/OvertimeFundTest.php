@@ -421,4 +421,61 @@ class OvertimeFundTest extends TestCase
             'role_id' => Role::idOf(Role::MANAGER), 'department_id' => Department::idOf(Department::ADMINISTRATION)]);
         $this->actingAs($clerk)->post(route('overtime.payouts.delete'), ['ids' => (string) $a->fresh()->payout_id, 'reason' => 'start again'])->assertForbidden();
     }
+
+    public function test_the_report_sums_up_overtime_paid_in_cash_and_with_salary(): void
+    {
+        $waiting = $this->overtime($this->tema, 10, 'salary', null);
+        $approved = $this->overtime($this->tema, 20, 'salary');
+        [$on, $done] = [$this->overtime($this->tema, 40, 'salary'), $this->overtime($this->tema, 80, 'salary')];
+        $cash = $this->overtime($this->tema, 500);
+        $rejected = $this->overtime($this->tema, 700, 'salary', 'rejected');
+        Overtime::withoutEvents(fn () => Overtime::whereKey($approved->id)->update(['ot_employee_id' => $waiting->ot_employee_id]));
+        $this->pay(null, [$on, $done], ['method' => 'payroll', 'payroll_month' => now()->format('Y-m')])->assertSessionHasNoErrors();
+        DB::table('salaries')->insert(['employee_id' => $done->ot_employee_id, 'field_id' => $this->tema->id, 'salary_month' => now()->startOfMonth()->toDateString(),
+            'payment_status' => 'approved', 'user_id' => $this->fin->id, 'created_at' => now(), 'updated_at' => now()]);
+
+        $r = \App\Support\OvertimePay::paySummary(now()->subWeek(), now(), 'salary');
+        $t = $r['totals'];
+        $this->assertEquals([4, 150, 10, 20, 40, 80, 1], [$t['entries'], $t['total'], $t['waiting'], $t['approved'], $t['out'], $t['paid'], $t['paid_guards']]);
+        // In cash: 500 owed, 25 handed over, 30 sent by MoMo and not confirmed yet.
+        [$given, $sent] = [$this->overtime($this->tema, 25), $this->overtime($this->tema, 30)];
+        $fund = $this->fund();
+        $this->act($fund, 'add', [$given]);
+        $this->act($fund, 'pay', [$given]);
+        $this->pay(null, [$sent], ['method' => 'momo', 'bank_id' => $this->gcb->id])->assertSessionHasNoErrors();
+        $c = \App\Support\OvertimePay::paySummary(now()->subWeek(), now(), 'cash');
+        $this->assertEquals([3, 555, 0, 500, 30, 25], [$c['totals']['entries'], $c['totals']['total'], $c['totals']['waiting'], $c['totals']['approved'], $c['totals']['out'], $c['totals']['paid']]);
+        $this->assertSame('Cash', $c['guards']->firstWhere('name', $given->otEmployee->name)['how']);
+        $this->assertCount(3, $r['guards'], 'one line per guard');
+        $this->assertSame([$done->otEmployee->name, now()->format('M Y')], [$r['guards'][0]['name'], $r['guards'][0]['how']]);
+
+        $this->get(url('overtime-report?period=yearly&date=' . now()->subDay()->toDateString()))->assertOk()->assertSee('Overtime Paid With Salary')->assertSee('Overtime Paid in Cash')->assertSee($done->otEmployee->name);
+        $hr = User::create(['name' => 'HR', 'email' => 'hr@x.test', 'password' => 'x', 'field_id' => 1, 'role_id' => Role::idOf(Role::MANAGER), 'department_id' => Department::idOf(Department::HR)]);
+        $this->actingAs($hr)->get(url('overtime-report'))->assertOk()->assertSee('Overtime Paid With Salary')->assertSee('Overtime Paid in Cash');
+    }
+
+    public function test_the_report_summaries_follow_every_period_and_date(): void
+    {
+        // Wednesday 12 Aug 2026; each entry is inside one period more than the one before.
+        $days = ['2026-08-12' => 1, '2026-08-10' => 2, '2026-08-31' => 4, '2026-07-01' => 8, '2026-12-31' => 16, '2026-01-01' => 32, '2025-12-31' => 64];
+        foreach ($days as $day => $amount) {
+            foreach (['cash' => 1, 'salary' => 100] as $by => $times) {
+                $o = $this->overtime($this->tema, $amount * $times, $by);
+                Overtime::withoutEvents(fn () => Overtime::whereKey($o->id)->update(['entry_date' => $day . ' 00:00:00']));
+            }
+        }
+        foreach (['daily' => 1, 'weekly' => 3, 'monthly' => 7, 'quarterly' => 15, 'semiannual' => 31, 'yearly' => 63] as $period => $sum) {
+            $page = $this->get(url("overtime-report?period=$period&date=2026-08-12"))->assertOk();
+            $r = $page->viewData('paySummaries');
+            $p = $page->viewData('byPay');
+            $this->assertEquals([$sum, $sum * 100, $sum * 101], [$p['cash']['total'], $p['salary']['total'], $page->viewData('total')], "$period headline");
+            $this->assertSame($page->viewData('count'), $p['cash']['count'] + $p['salary']['count']);
+            $this->assertSame($p['cash']['count'], $p['salary']['count']);
+            $this->assertEqualsWithDelta($page->viewData('projection'), $p['cash']['projection'] + $p['salary']['projection'], 0.02);
+            $this->assertEquals($sum * 100, $page->viewData('byField')->first()->salary_total);
+            $this->assertEquals([$sum, $sum * 100], [$r['cash']['totals']['total'], $r['salary']['totals']['total']], $period);
+        }
+        $r = $this->get(url('overtime-report?period=daily&date=2025-12-31'))->viewData('paySummaries');
+        $this->assertEquals([64, 6400], [$r['cash']['totals']['total'], $r['salary']['totals']['total']], 'another date');
+    }
 }
