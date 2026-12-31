@@ -146,6 +146,7 @@ return [
                 ['label' => 'Salary budget', 'route' => 'salary-budget.index', 'active' => ['salary-budget*']],
                 ['label' => 'Salary payments', 'route' => 'salary-payments.index', 'active' => ['salary-payments*']],
                 ['label' => 'Absent deductions', 'route' => 'absent-deductions.index', 'active' => ['absent-deductions*']],
+                ['label' => 'Start dates & weekly overtime', 'route' => 'attendance-pay.index', 'active' => ['pay-from-attendance*']],
                 // ['label' => 'Pay priority rules', 'route' => 'pay-priority.index', 'active' => ['pay-priority*']],
             ]],
         ],

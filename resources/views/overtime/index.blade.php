@@ -452,7 +452,7 @@
                 placeholder: 'Choose the guard covering', allowClear: true,
                 ajax: { url: availableUrl, dataType: 'json', delay: 200,
                     data: p => ({ q: p.term, date: val('entry_date'), shift: val('shift'), field_id: val('field_id'), exclude: /^\d+$/.test($absent.val() || '') ? $absent.val() : '',
-                        reason: $reason.val() || '', except: form.data('editId') || '' }),
+                        reason: $reason.val() || '', type: form.find('[name=type]:checked').val() || '', except: form.data('editId') || '' }),
                     processResults: d => ({ results: d }) }
             }));
 
@@ -558,7 +558,7 @@
             const help = {
                 replacement: 'A guard was absent, sick or on pass, and another covered. Cash today or with salary.',
                 shortage: 'Nobody absent, the post was short: a guard worked it after his own shift. Paid with the salary.',
-                off_day: 'The guard worked his own weekly day off. Cash today or with salary.',
+                off_day: 'For a new recruit, or a guard who already missed a day that week. Others get their off day with the salary (weekly overtime): just mark them present.',
                 other: 'Extra post, event, ...'
             };
             const $payBy = form.find('.ot-pay-by');

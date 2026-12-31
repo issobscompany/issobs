@@ -67,6 +67,9 @@
     /* Days that are not the guard's here: posted elsewhere, after the last day employed, before joining. */
     td.cell.off-post { cursor: not-allowed; color: #9ca3af; background: repeating-linear-gradient(45deg, #f3f4f6, #f3f4f6 4px, #e5e7eb 4px, #e5e7eb 8px) !important; }
     td.cell.off-ended { color: #6b7280; }
+    tr[data-start] td.cell.off-before, tr[data-start] td.cell.off-waiting { cursor: pointer; }
+    td.cell.off-waiting { color: #8a5a00; background: repeating-linear-gradient(45deg, #fff8e6, #fff8e6 4px, #ffeab8 4px, #ffeab8 8px) !important; }
+    .att-grid .att-start { cursor: pointer; }
     .att-moved { color: #0e7490; background-color: #e0f2fe !important; font-style: italic; }
     .att-own-open { color: #8a5a00; background-color: #fffaf0 !important; box-shadow: inset 0 0 0 2px #f0ad4e; font-weight: 700; }
     .att-pending { color: #8a5a00; background-color: #fff4d6 !important; }

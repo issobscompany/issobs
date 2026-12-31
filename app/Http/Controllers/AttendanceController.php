@@ -6,6 +6,8 @@ use App\Exports\AttendanceSheetExport;
 use App\Models\Attendance;
 use App\Models\Client;
 use App\Models\employee;
+use App\Models\StartDateChange;
+use App\Support\Attendance\StartDates;
 use App\Support\Attendance\KioskRecorder;
 use App\Support\Attendance\MarkingWeek;
 use App\Support\Attendance\MonthOverview;
@@ -708,6 +710,39 @@ class AttendanceController extends Controller
 
         return response()->json(\App\Support\Attendance\StaffingMonth::panel(
             \App\Support\Attendance\StaffingMonth::forClient($client, $month), $client));
+    }
+
+    /** A new recruit started on another day than HR has: ask HR to move the start date. */
+    public function startDate(Request $request, Client $client)
+    {
+        $this->authorizeClient($client);
+        $data = $request->validate([
+            'employee_id' => ['required', 'integer'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+        $guard = employee::findOrFail($data['employee_id']);
+        if ((int) $guard->client_id !== (int) $client->id) {
+            return response()->json(['message' => $guard->name . ' is not posted to this client now.'], 422);
+        }
+        StartDates::request($guard, $client, $data['date'], $data['note'] ?? null, Auth::user());
+        session()->flash('success', $guard->name . ': start date ' . Carbon::parse($data['date'])->format('j M Y') . ' sent to HR to confirm.');
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Take back a start date HR has not answered. */
+    public function withdrawStartDate(Request $request, Client $client)
+    {
+        $this->authorizeClient($client);
+        $guard = employee::findOrFail($request->validate(['employee_id' => ['required', 'integer']])['employee_id']);
+        $change = (int) $guard->client_id === (int) $client->id ? StartDateChange::waiting()->where('employee_id', $guard->id)->first() : null;
+        if (! $change || ! StartDates::close($change, Auth::user(), 'cancelled', 'Withdrawn on the attendance sheet.')) {
+            return response()->json(['message' => 'No start date is waiting for HR.'], 422);
+        }
+        session()->flash('success', $guard->name . ': the new start date was withdrawn.');
+
+        return response()->json(['ok' => true]);
     }
 
     private function authorizeClient(?Client $client): void

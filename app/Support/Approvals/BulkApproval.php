@@ -65,6 +65,7 @@ final class BulkApproval
             'receipt' => $stage === 'branch' ? RecordApproval::receiptBranch($record, $user) : RecordApproval::receiptHeadOffice($record, $user),
             'client' => $stage === 'branch' ? RecordApproval::clientBranch($record, $user) : RecordApproval::clientHeadOffice($record, $user),
             'employee' => $stage === 'branch' ? RecordApproval::employeeBranch($record, $user) : RecordApproval::employeeHeadOffice($record, $user),
+            'start_date' => \App\Support\Attendance\StartDates::confirm($record, $user),
             default => RecordApproval::staged($record, $stage === 'finance' ? 3 : 2, $user),
         };
     }

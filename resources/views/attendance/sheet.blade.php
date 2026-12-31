@@ -192,7 +192,7 @@
                   <tbody>
                   @forelse($sheet->rows as $i => $row)
                       @php($e = $row['employee'])
-                      <tr class="{{ $row['former'] ? 'former' : '' }} {{ ($row['offduty_cover'] ?? false) ? 'ot-cover-row' : '' }}" data-employee="{{ $e->id }}" data-name="{{ $e->name }}" data-phone="{{ $e->phone_number }}" data-shift="{{ $row['shift'] }}" data-no="{{ employee_no($e->id) }}" @if($row['offduty_cover'] ?? false) data-virtual="1" @endif>
+                      <tr class="{{ $row['former'] ? 'former' : '' }} {{ ($row['offduty_cover'] ?? false) ? 'ot-cover-row' : '' }}" data-employee="{{ $e->id }}" data-name="{{ $e->name }}" data-phone="{{ $e->phone_number }}" data-shift="{{ $row['shift'] }}" data-no="{{ employee_no($e->id) }}" @if($row['start'] && ! $row['former']) data-start="{{ $row['start']['date'] }}" data-start-new="{{ $row['start']['waiting']?->new_date->toDateString() }}" @endif @if($row['offduty_cover'] ?? false) data-virtual="1" @endif>
                           <td class="sticky-col">
                             <div class="d-flex align-items-start justify-content-between gap-1">
                             @if(! $row['former'] && ! $month->isFuture())
@@ -204,6 +204,9 @@
                                   @if($row['offduty_cover'] ?? false)<span class="badge bg-label-info" title="Covered here on overtime while off duty: his OFF stays on his own row">O.T cover (off duty)</span>@elseif($row['ot_cover'])<span class="badge bg-label-info" title="Posted elsewhere; covered shifts here on overtime">O.T cover</span>@elseif($row['relief'])<span class="badge bg-label-info" title="Posted at {{ $e->client?->business_name ?: $e->client?->name }}; moved here for some shifts">Relief</span>@elseif($row['former'])<span class="badge bg-label-secondary">moved</span>@endif
                                   @if($row['moved'])<span class="badge bg-label-info" title="Shifts this month worked at another client (M)">{{ $row['moved'] }} M</span>@endif
                                   @if($row['span'])<span class="badge bg-label-warning" title="Posted here and employed only on these days this month">{{ $row['span'] }}</span>@endif
+                                  @if($row['start'] && ! $row['former'])
+                                      @if($row['start']['waiting'])<button type="button" class="badge bg-warning border-0 att-start" title="Start date moved from {{ \Carbon\Carbon::parse($row['start']['date'])->format('j M') }}. HR has not answered yet.">starts {{ $row['start']['waiting']->new_date->format('j M') }}: HR to confirm</button>@else<button type="button" class="badge bg-label-primary border-0 att-start" title="Did not start on this day? Click to move the start date.">started {{ \Carbon\Carbon::parse($row['start']['date'])->format('j M') }}</button>@endif
+                                  @endif
                                   @unless($row['former'])
                                       @if($e->attendance_pin)<i class="bx bx-key text-success" title="Has a PIN"></i>@else<i class="bx bx-key text-muted" title="No PIN yet"></i>@endif
                                       @if($e->attendance_device)<i class="bx bx-mobile text-success" title="Phone registered"></i>@endif
@@ -260,7 +263,7 @@
                               @if($off)
                               {{-- Not this guard's day here (posted elsewhere, after the last day, before joining). --}}
                               <td class="cell off-post off-{{ $off['kind'] }} {{ $d['future'] ? 'future' : '' }} {{ in_array($d['weekday'], ['Sat', 'Sun']) ? 'we' : '' }}"
-                                  data-date="{{ $d['date']->toDateString() }}" title="{{ \App\Support\Attendance\MonthSheet::offTitle($off, $sheet->clientNames) }}">{{ $off['kind'] === 'ended' ? '×' : '·' }}</td>
+                                  data-date="{{ $d['date']->toDateString() }}" title="{{ \App\Support\Attendance\MonthSheet::offTitle($off, $sheet->clientNames) }}">{{ $off['kind'] === 'ended' ? '×' : ($off['kind'] === 'waiting' ? '–' : '·') }}</td>
                               @continue
                               @endif
                               @php($away = $cell ? [] : ($row['away'][$n] ?? []))
@@ -418,7 +421,7 @@
           <div><div class="pop-date-line"><span id="pop-date"></span> <span id="pop-when" class="badge"></span></div><div class="fw-semibold small" id="pop-name"></div><div id="pop-phone" style="font-size:.72rem"></div></div>
           <button type="button" class="btn-close btn-sm" id="pop-close" aria-label="Close"></button>
       </div>
-      <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+      <div class="btn-group btn-group-sm w-100 mb-2" role="group" id="pop-shifts">
           <input type="radio" class="btn-check" name="pop-shift" id="pop-day" value="day"><label class="btn btn-outline-secondary" for="pop-day">Day</label>
           <input type="radio" class="btn-check" name="pop-shift" id="pop-night" value="night"><label class="btn btn-outline-secondary" for="pop-night">Night</label>
       </div>
@@ -442,6 +445,17 @@
               <button type="button" class="btn btn-sm btn-info text-white" id="pop-move-go">Move</button>
           </div>
           <div class="text-muted" style="font-size:.7rem">Recorded as present there; shows <strong>M</strong> here. No absence, no deduction.</div>
+      </div>
+      {{-- New recruits: the day they really started. HR confirms it (App\Support\Attendance\StartDates). --}}
+      <div id="pop-start" class="mt-2 pt-2 border-top" style="display:none">
+          <div class="small fw-semibold mb-1">Start date</div>
+          <div class="small mb-1" id="pop-start-info"></div>
+          <div id="pop-start-ask">
+              <input type="text" id="pop-start-note" class="form-control form-control-sm mb-1" maxlength="255" placeholder="Why (optional)">
+              <button type="button" class="btn btn-sm btn-primary" id="pop-start-go"></button>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-danger mt-1" id="pop-start-undo">Withdraw</button>
+          <div class="text-muted mt-1" style="font-size:.7rem">HR confirms it. Days before he started are not absences: they go to the start-date deduction.</div>
       </div>
       <div id="pop-err" class="text-danger small mt-1"></div>
   </div>
@@ -514,7 +528,43 @@
           document.dispatchEvent(new Event('att:changed'));
       }
 
+      // The start date of a guard who started this month or last.
+      const startUrl = @json(route('attendance.startDate', $client->id));
+      const niceDay = d => { const x = new Date(d + 'T00:00'); return x.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x.getMonth()]; };
+      function showStart(tr) {
+          const now = tr.dataset.start, asked = tr.dataset.startNew;
+          document.getElementById('pop-start').style.display = now ? '' : 'none';
+          if (!now) return;
+          document.getElementById('pop-start-info').innerHTML = asked
+              ? 'HR has ' + niceDay(now) + '. Moved to <strong>' + niceDay(asked) + '</strong>, waiting for HR.'
+              : 'HR has <strong>' + niceDay(now) + '</strong>.';
+          document.getElementById('pop-start-ask').style.display = current.date === now || current.date === asked ? 'none' : '';
+          document.getElementById('pop-start-go').textContent = 'He started on ' + niceDay(current.date);
+          document.getElementById('pop-start-undo').style.display = asked ? '' : 'none';
+          document.getElementById('pop-start-note').value = '';
+      }
+      const startSave = (url, body) => post(url, Object.assign({ employee_id: current.employee }, body))
+          .then(() => location.reload()).catch(err => { document.getElementById('pop-err').textContent = err.message; });
+      document.getElementById('pop-start-go').addEventListener('click', () => startSave(startUrl, { date: current.date, note: document.getElementById('pop-start-note').value }));
+      document.getElementById('pop-start-undo').addEventListener('click', () => startSave(startUrl + '/withdraw', {}));
+      // The label beside his name opens the day he starts on, or the first day of the sheet.
+      grid.querySelectorAll('.att-start').forEach(b => b.addEventListener('click', ev => {
+          ev.stopPropagation();
+          const tr = b.closest('tr'), day = tr.dataset.startNew || tr.dataset.start;
+          const td = tr.querySelector('td.cell[data-date="' + day + '"]') || tr.querySelector('td.cell');
+          td.scrollIntoView({ block: 'nearest', inline: 'center' });
+          setTimeout(() => td.click(), 50);
+      }));
+
       function showInfo() {
+          const off = current.td.classList.contains('off-post');   // before he started: only the start date can be changed
+          document.getElementById('pop-shifts').style.display = off ? 'none' : '';
+          if (off) {
+              document.getElementById('pop-info').innerHTML = '<span class="text-muted">' + esc(current.td.title) + '.</span>';
+              document.getElementById('pop-buttons').classList.add('d-none');
+              document.getElementById('pop-move').style.display = 'none';
+              return;
+          }
           const recs = JSON.parse(current.td.dataset.recs || '{}');
           const shift = document.querySelector('input[name=pop-shift]:checked').value;
           const r = recs[shift];
@@ -547,7 +597,7 @@
           if (current.virtual && r) {
               html += '<div class="text-muted mt-1">Off duty that shift: his own row keeps OFF. This O.T cover row only changes through the overtime entry.</div>';
           }
-          document.getElementById('pop-buttons').style.display = current.virtual ? 'none' : '';
+          document.getElementById('pop-buttons').classList.toggle('d-none', current.virtual);   // d-flex beats an inline display
           const canMove = !current.virtual && !r && !away && !current.former && !current.td.classList.contains('future');
           document.getElementById('pop-move').style.display = canMove ? '' : 'none';
           if (r && r.flags && r.flags.length) html += '<div class="text-warning mt-1">' + r.flags.map(esc).join('<br>') + '</div>';
@@ -575,8 +625,10 @@
 
       document.getElementById('att-grid').addEventListener('click', function (ev) {
           const td = ev.target.closest('td.cell');
-          if (!td || td.classList.contains('off-post')) return;   // not this guard's day here
+          if (!td) return;
           const tr = td.closest('tr');
+          // Not this guard's day here; days before a recent start open for the start date alone.
+          if (td.classList.contains('off-post') && !(tr.dataset.start && (td.classList.contains('off-before') || td.classList.contains('off-waiting')))) return;
           current = { td, employee: tr.dataset.employee, date: td.dataset.date, former: tr.classList.contains('former'), virtual: tr.dataset.virtual === '1' };
           const recs = JSON.parse(td.dataset.recs || '{}');
           const own = tr.dataset.shift;
@@ -598,6 +650,7 @@
           setActive(td);
           document.getElementById('pop-err').textContent = '';
           showInfo();
+          showStart(tr);
           const rect = td.getBoundingClientRect();
           pop.style.display = 'block';
           let left = rect.left + window.scrollX - 100;

@@ -10,6 +10,7 @@ use App\Models\Field;
 use App\Models\FuelEntry;
 use App\Models\Overtime;
 use App\Models\Receipt;
+use App\Models\StartDateChange;
 use App\Models\User;
 use App\Models\VehicleMaintenance;
 use App\Support\EmployeeMovements;
@@ -36,6 +37,7 @@ use Illuminate\Support\Facades\Cache;
  *                    head office: Invoice (ho_status pending).
  *  Employees         new recruits, terminations, re-instatements waiting on the pending page.
  *                    branch: Administration manager; head office: EmployeeMovements::canDecide().
+ *  Start dates       a new recruit's start date moved on the attendance sheet: EmployeeMovements::canDecide().
  *
  * Nothing here is limited to a period: an item waits until someone decides it.
  */
@@ -145,7 +147,7 @@ class ApprovalInbox
         $table = $this->table($source['type']);
         $amount = match ($source['type']) {
             'receipt' => 'total',
-            'client', 'employee' => null,
+            'client', 'employee', 'start_date' => null,
             default => 'amount',
         };
 
@@ -258,6 +260,9 @@ class ApprovalInbox
             $out[] = $this->source('employee', 'ho', 'Head-office approval', fn () => self::pendingEmployees()
                 ->where(fn ($q) => $q->whereNull('bran_status')->orWhere('bran_status', '!=', 'pending')));
         }
+        if (EmployeeMovements::canDecide($this->user)) {
+            $out[] = $this->source('start_date', 'ho', 'Moved on the attendance sheet', fn () => StartDateChange::waiting());
+        }
 
         return $out;
     }
@@ -352,6 +357,7 @@ class ApprovalInbox
         'receipt' => 'Receipts',
         'client' => 'Clients',
         'employee' => 'Employees',
+        'start_date' => 'Start dates',
     ];
 
     /** The 3-stage types and who may give branch review (Expense / Overtime / HasApprovalStages::canActOnStage). */
@@ -457,6 +463,7 @@ class ApprovalInbox
             'receipt' => 'receipts',
             'client' => 'clients',
             'employee' => (new employee)->getTable(),
+            'start_date' => 'start_date_changes',
         };
     }
 
@@ -470,6 +477,7 @@ class ApprovalInbox
             'receipt' => ['client.field'],
             'client' => ['field'],
             'employee' => ['field'],
+            'start_date' => ['employee.field', 'client', 'requester'],
         };
     }
 
@@ -559,6 +567,17 @@ class ApprovalInbox
                 'amount' => null,
                 'date' => $m->created_at,
                 'open' => url('employeesPending'),
+            ],
+            'start_date' => [
+                'title' => ($m->employee?->name ?? 'Guard') . ': ' . ($m->old_date?->format('j M') ?? 'no date') . ' → ' . $m->new_date->format('j M Y'),
+                'detail' => implode(' · ', array_filter([$m->client?->business_name ?: $m->client?->name, $m->note, $m->requester ? 'by ' . $m->requester->name : null])),
+                'office' => $m->employee?->field?->name,
+                'amount' => null,
+                'date' => $m->created_at,
+                'open' => url('employeesPending') . '#start-dates',
+                'reason' => true,
+                'approve' => route('start-dates.confirm', $m),
+                'reject' => route('start-dates.decline', $m),
             ],
         };
 

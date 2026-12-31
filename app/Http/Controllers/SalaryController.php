@@ -12,6 +12,7 @@ use App\Models\InvoiceData;
 use App\Models\Receipt;
 use App\Exports\FilteredQueryExport;
 use App\Support\Attendance\AbsentDeduction;
+use App\Support\Attendance\AttendancePay;
 use App\Support\PayrollMonth;
 use App\Support\SalaryCalculator;
 use App\Support\InvoiceGuards;
@@ -1455,12 +1456,16 @@ class SalaryController extends Controller
             // Salary::insert() needs the same keys on every row.
             $rows = $rows->map(fn ($r) => $r + ['absent' => null]);
         }
+        // Days before a new recruit started, and weeks worked without a day off
+        // (Payroll > Start dates & weekly overtime).
+        [$rows, $payFilled] = AttendancePay::fillNewRows($rows, $month);
 
-        DB::transaction(function () use ($rows, $month, $absentFilled) {
+        DB::transaction(function () use ($rows, $month, $absentFilled, $payFilled) {
             foreach ($rows->chunk(500) as $chunk) {
                 Salary::insert($chunk->values()->all());
             }
             AbsentDeduction::logNewRows($month, $absentFilled, Auth::id());
+            AttendancePay::logNewRows($month, $payFilled, Auth::id());
         });
 
         // Overtime the officer marked "with salary": sent to payroll and onto these salaries.
@@ -1473,6 +1478,12 @@ class SalaryController extends Controller
         }
         if ($absentFilled) {
             $message .= ' Absent deduction filled from attendance for ' . count($absentFilled) . ' guard(s).';
+        }
+        if ($payFilled['start']) {
+            $message .= ' Start-date deduction filled for ' . count($payFilled['start']) . ' new recruit(s).';
+        }
+        if ($payFilled['weekly']) {
+            $message .= ' Weekly overtime filled for ' . count($payFilled['weekly']) . ' guard(s).';
         }
         if ($rejected) {
             $message .= " {$rejected} guard(s) were marked 'rejected' because their client has no invoice for the month.";

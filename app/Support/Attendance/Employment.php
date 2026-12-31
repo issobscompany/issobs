@@ -4,6 +4,7 @@ namespace App\Support\Attendance;
 
 use App\Models\employee;
 use App\Models\EmployeeMovement;
+use App\Models\StartDateChange;
 use App\Support\EmployeeMovements;
 use Carbon\Carbon;
 
@@ -19,6 +20,9 @@ use Carbon\Carbon;
  * employee page): nothing more is marked after its last day unless it is declined or
  * withdrawn. Declined and cancelled movements count for nothing.
  *
+ * A later start date operations asked for (StartDates) counts at once too: the days before it
+ * are not marked while HR has not answered. Payroll asks for confirmed dates only.
+ *
  * A guard with no dated movement at all is employed every day while Active, and up to the
  * status date when Terminated. docs/guard-attendance.md
  */
@@ -27,9 +31,21 @@ final class Employment
     /** @var array<int, list<array{0: ?string, 1: ?string}>> */
     private static array $memo = [];
 
+    /** @var array<int, StartDateChange>|null  start dates waiting for HR, by employee */
+    private static ?array $waiting = null;
+
     public static function flush(): void
     {
         self::$memo = [];
+        self::$waiting = null;
+    }
+
+    /** A later start date waiting for HR: the days from the old date to the day before it. */
+    public static function startWaiting(int $employeeId): ?StartDateChange
+    {
+        self::$waiting ??= StartDateChange::waiting()->get()->filter(fn ($c) => $c->old_date && $c->new_date->gt($c->old_date))->keyBy('employee_id')->all();
+
+        return self::$waiting[$employeeId] ?? null;
     }
 
     /** Employed on that date? */
@@ -72,7 +88,10 @@ final class Employment
                 . ($pending ? ' (termination waiting for approval)' : '') . '.';
         }
         if ($after) {
-            return $guard->name . ' joined on ' . Carbon::parse($after)->format('j M Y') . '.';
+            $waiting = self::startWaiting((int) $guard->id);
+
+            return $guard->name . ($waiting && $waiting->new_date->toDateString() === $after ? ' starts on ' . Carbon::parse($after)->format('j M Y') . ' (new start date waiting for HR).'
+                : ' joined on ' . Carbon::parse($after)->format('j M Y') . '.');
         }
 
         return $guard->name . ' is not employed on that day.';
@@ -95,9 +114,23 @@ final class Employment
      * The guard's employment as date ranges, oldest first: [[from|null, to|null], ...].
      * null from = since before the records; null to = still employed.
      *
+     * @param  bool  $confirmed  only start dates HR has confirmed
      * @return list<array{0: ?string, 1: ?string}>
      */
-    public static function windows(employee $guard): array
+    public static function windows(employee $guard, bool $confirmed = false): array
+    {
+        $windows = self::confirmedWindows($guard);
+        if (! $confirmed && $windows && ($c = self::startWaiting((int) $guard->id))) {
+            $last = count($windows) - 1;   // the employment he is starting
+            if ($windows[$last][0] === null || $windows[$last][0] === $c->old_date->toDateString()) {
+                $windows[$last][0] = $c->new_date->toDateString();
+            }
+        }
+
+        return $windows;
+    }
+
+    private static function confirmedWindows(employee $guard): array
     {
         $id = (int) $guard->id;
         if (isset(self::$memo[$id])) {

@@ -125,6 +125,8 @@ Route::post('attendance/{client}/kiosk', [AttendanceController::class, 'kioskMar
 Route::post('attendance/kiosk-token', [AttendanceController::class, 'kioskToken'])->name('attendance.kioskToken');
 Route::get('attendance/{client}/id-cards', [AttendanceController::class, 'idCards'])->whereNumber('client')->name('attendance.idCards');
 Route::post('attendance/{client}/move', [AttendanceController::class, 'move'])->whereNumber('client')->name('attendance.move');
+Route::post('attendance/{client}/start-date', [AttendanceController::class, 'startDate'])->whereNumber('client')->name('attendance.startDate');
+Route::post('attendance/{client}/start-date/withdraw', [AttendanceController::class, 'withdrawStartDate'])->whereNumber('client')->name('attendance.startDate.withdraw');
 Route::post('attendance/{client}/mark', [AttendanceController::class, 'mark'])->whereNumber('client')->name('attendance.mark');
 Route::post('attendance/{client}/fill', [AttendanceController::class, 'fill'])->whereNumber('client')->name('attendance.fill');
 Route::post('attendance/{client}/shift', [AttendanceController::class, 'setShift'])->whereNumber('client')->name('attendance.shift');
@@ -400,6 +402,9 @@ Route::post('employees-movements/{movement}/undo', [\App\Http\Controllers\Employ
 Route::get('employeesnrrit', [\App\Http\Controllers\EmployeeMovementController::class, 'legacy']);
 Route::get('employeesnrritView', [\App\Http\Controllers\EmployeeMovementController::class, 'legacy']);
 Route::get('employeesPending', [EmployeeController::class, 'employeesPending']);
+// Start dates moved on the attendance sheet, answered by HR.
+Route::post('start-dates/{change}/confirm', [\App\Http\Controllers\StartDateController::class, 'confirm'])->whereNumber('change')->name('start-dates.confirm');
+Route::post('start-dates/{change}/decline', [\App\Http\Controllers\StartDateController::class, 'decline'])->whereNumber('change')->name('start-dates.decline');
 Route::post('employeesAproval', [EmployeeController::class, 'employeesAproval']);
 
 
@@ -447,6 +452,10 @@ Route::post('pay-priority/recompute', [PayPriorityRuleController::class, 'recomp
 Route::get('absent-deductions', [App\Http\Controllers\AbsentDeductionController::class, 'index'])->name('absent-deductions.index');
 Route::post('absent-deductions/settings', [App\Http\Controllers\AbsentDeductionController::class, 'saveSettings'])->name('absent-deductions.settings');
 Route::post('absent-deductions/apply', [App\Http\Controllers\AbsentDeductionController::class, 'apply'])->name('absent-deductions.apply');
+// Start-date deduction and weekly overtime (Finance Manager; see AttendancePayController)
+Route::get('pay-from-attendance', [App\Http\Controllers\AttendancePayController::class, 'index'])->name('attendance-pay.index');
+Route::post('pay-from-attendance/settings', [App\Http\Controllers\AttendancePayController::class, 'saveSettings'])->name('attendance-pay.settings');
+Route::post('pay-from-attendance/apply', [App\Http\Controllers\AttendancePayController::class, 'apply'])->name('attendance-pay.apply');
 Route::resource('salaries', SalaryController::class);
 Route::resource('salariestopups', SalaryTopUpsController::class);
 Route::get('salariesCreate', [SalaryController::class, 'CreateSalaries']);

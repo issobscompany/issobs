@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Attendance\AttendancePay;
 use App\Http\Requests\StoreOvertimeRequest;
 use App\Http\Requests\UpdateOvertimeRequest;
 use App\Models\Client;
@@ -251,6 +252,7 @@ class OvertimeController extends Controller
             'exclude' => ['nullable', 'string', 'max:20'],   // absent guard id; "vacant" / blank when nobody is named
             'except' => ['nullable', 'integer'],
             'reason' => ['nullable', 'string', 'max:50'],   // the absent guard's reason
+            'type' => ['nullable', 'string', 'max:20'],
             'q' => ['nullable', 'string', 'max:100'],
         ]);
 
@@ -294,7 +296,15 @@ class OvertimeController extends Controller
             $offDuty[(int) $data['exclude']] = true;
         }
 
-        $rows = $guards->map(function ($g) use ($clients, $shifts, $data, $atPost, $offDuty) {
+        // Off-day work already paid with the salary (weekly overtime): shown, but can't be chosen.
+        $weekly = [];
+        if (($data['type'] ?? null) === 'off_day') {
+            $weekly = AttendancePay::blockedOffDay($guards->pluck('id')->map(fn ($i) => (int) $i)->all(), $data['date']);
+        } elseif (! empty($data['exclude']) && ctype_digit((string) $data['exclude']) && self::isOffDutyReason($data['reason'] ?? null)) {
+            $weekly = AttendancePay::blockedOffDay([(int) $data['exclude']], $data['date']);   // working his own off day
+        }
+
+        $rows = $guards->map(function ($g) use ($clients, $shifts, $data, $atPost, $offDuty, $weekly) {
             $own = $shifts[$g->id . ':' . $g->client_id] ?? null;
             $c = $clients->get($g->client_id);
 
@@ -305,17 +315,19 @@ class OvertimeController extends Controller
                 'id' => $g->id,
                 'text' => $g->name . ($g->phone_number ? ' · ' . $g->phone_number : '') . ' · ' . ($c ? ($c->business_name ?: $c->name) : 'no client') . ($own ? ' (' . $own . ')' : '') . ($off ? ' · off duty' : ''),
                 'phone' => $g->phone_number,
-                'group' => $off ? -1 : ($onDuty ? 2 : ($own === null || $own === 'rotate' ? 1 : 0)),
+                'weekly' => isset($weekly[(int) $g->id]),
+                'group' => isset($weekly[(int) $g->id]) ? 3 : ($off ? -1 : ($onDuty ? 2 : ($own === null || $own === 'rotate' ? 1 : 0))),
                 // Taking him means moving him off his own post for this shift.
                 'moved_from' => $onDuty && $c ? ($c->business_name ?: $c->name) : null,
             ];
         });
 
-        $labels = [-1 => 'Off duty this shift (free to cover)', 0 => 'Off this shift (works the other shift)', 1 => 'Rotate / no shift set', 2 => 'On duty this shift at his own post (will be moved)'];
+        $labels = [-1 => 'Off duty this shift (free to cover)', 0 => 'Off this shift (works the other shift)', 1 => 'Rotate / no shift set', 2 => 'On duty this shift at his own post (will be moved)',
+            3 => 'Off day paid with the salary: weekly overtime (can\'t be chosen)'];
 
         return response()->json($rows->groupBy('group')->sortKeys()->map(fn ($items, $g) => [
             'text' => $labels[$g],
-            'children' => $items->map(fn ($r) => ['id' => $r['id'], 'text' => $r['text'], 'moved_from' => $r['moved_from'], 'phone' => $r['phone']])->values(),
+            'children' => $items->map(fn ($r) => ['id' => $r['id'], 'text' => $r['text'], 'moved_from' => $r['moved_from'], 'phone' => $r['phone']] + ($r['weekly'] ? ['disabled' => true] : []))->values(),
         ])->values());
     }
 
@@ -391,6 +403,15 @@ class OvertimeController extends Controller
         if (! empty($data['absent_employee_id']) && (int) $data['absent_employee_id'] === (int) $data['ot_employee_id']
             && ! self::isOffDutyReason($data['reason'] ?? null)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['ot_employee_id' => 'The O.T guard can\'t be the absent guard (unless he was only off duty).']);
+        }
+
+        // Working his own off day is paid once: with the salary (weekly overtime), or by an entry
+        // for a new recruit or a guard who already had a day off or an absence that week.
+        $own = ! empty($data['absent_employee_id']) && (int) $data['absent_employee_id'] === (int) $data['ot_employee_id'];
+        if ((($data['type'] ?? null) === 'off_day' || $own)
+            && AttendancePay::blockedOffDay([(int) $data['ot_employee_id']], Carbon::parse($data['entry_date'])->toDateString())) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['ot_employee_id' => 'This guard has had no day off that week, so his off day is paid with the salary (weekly overtime). '
+                . 'Mark him present on the attendance sheet instead of adding an entry.']);
         }
     }
 

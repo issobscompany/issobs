@@ -1157,7 +1157,13 @@ class EmployeeController extends Controller
         $pendingMoves = \App\Models\EmployeeMovement::whereIn('employee_id', $visiblePending->pluck('id')->all() ?: [0])
             ->where('status', 'pending')->orderBy('id')->get()->keyBy('employee_id');
 
-        return view('employees.pending', compact('pendingMoves', 'pendingEmployees', 'pendingOffices', 'employeeNoOffice', 'visiblePending', 'officeCards'));
+        // Start dates operations moved on the attendance sheet: their guards stay Active, so they
+        // are a list of their own, not rows of the table.
+        $startDates = \App\Models\StartDateChange::waiting()->with(['employee.field', 'client', 'requester'])->orderBy('id')->get()
+            ->filter(fn ($c) => $seesAllOffices || in_array((int) $c->employee?->field_id, $managed, true))->values();
+        $canDecideStart = \App\Support\EmployeeMovements::canDecide($user);
+
+        return view('employees.pending', compact('startDates', 'canDecideStart', 'pendingMoves', 'pendingEmployees', 'pendingOffices', 'employeeNoOffice', 'visiblePending', 'officeCards'));
     }
 
 

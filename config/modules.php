@@ -142,6 +142,7 @@ return [
                 \App\Http\Controllers\EmployeeBulkUpdateController::class,
                 \App\Http\Controllers\EmployeeImportController::class,
                 \App\Http\Controllers\EmployeeMovementController::class,
+                \App\Http\Controllers\StartDateController::class,
                 \App\Http\Controllers\PaymentInfoController::class,
                 \App\Http\Controllers\CategoryController::class,
             ],
@@ -163,6 +164,7 @@ return [
                 \App\Http\Controllers\PayPriorityRuleController::class,
                 \App\Http\Controllers\PaymentRunController::class,
                 \App\Http\Controllers\AbsentDeductionController::class,
+                \App\Http\Controllers\AttendancePayController::class,
             ],
         ],
 

@@ -112,6 +112,10 @@ return [
         \App\Http\Controllers\ReceiptController::class . '@PendingReceipts' => 'view',
 
         // Guard attendance review page (GET) and decision (POST).
+        \App\Http\Controllers\AttendanceController::class . '@startDate' => 'edit',
+        \App\Http\Controllers\AttendanceController::class . '@withdrawStartDate' => 'edit',
+        \App\Http\Controllers\StartDateController::class . '@confirm' => 'approve_ho',
+        \App\Http\Controllers\StartDateController::class . '@decline' => 'approve_ho',
         \App\Http\Controllers\AttendanceController::class . '@review' => 'view',
         \App\Http\Controllers\AttendanceController::class . '@decide' => 'approve_branch',
 
@@ -220,6 +224,9 @@ return [
         \App\Http\Controllers\AbsentDeductionController::class . '@index' => 'rules',
         \App\Http\Controllers\AbsentDeductionController::class . '@saveSettings' => 'rules',
         \App\Http\Controllers\AbsentDeductionController::class . '@apply' => 'rules',
+        \App\Http\Controllers\AttendancePayController::class . '@index' => 'rules',
+        \App\Http\Controllers\AttendancePayController::class . '@saveSettings' => 'rules',
+        \App\Http\Controllers\AttendancePayController::class . '@apply' => 'rules',
         \App\Http\Controllers\PayPriorityRuleController::class . '@index' => 'rules',
         \App\Http\Controllers\PayPriorityRuleController::class . '@preview' => 'rules',
         \App\Http\Controllers\PayPriorityRuleController::class . '@store' => 'rules',

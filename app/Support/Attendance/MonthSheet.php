@@ -82,11 +82,15 @@ class MonthSheet
             ->get()
             ->groupBy('employee_id');
 
+        // Started this month or last: the start date can be moved from the sheet (StartDates).
+        $starts = StartDates::recent($guards->keys()->all());
+
         $elapsed = collect($this->days)->reject(fn ($d) => $d['future'])->count();
         $sum = ['worked' => 0, 'paid' => 0, 'absent' => 0, 'pending' => 0, 'unmarked' => 0, 'moved' => 0, 'own_open' => 0];
 
         foreach ($guards as $guard) {
             /** @var Collection $mine */
+            $start = $starts[(int) $guard->id] ?? null;
             $mine = $records->get($guard->id, collect());
             $cells = [];
             foreach ($mine as $r) {
@@ -130,7 +134,7 @@ class MonthSheet
                     }
                     $offCells[$n] = match (true) {
                         isset($p['ended'][$n]) => ['kind' => 'ended'],
-                        isset($p['before'][$n]) => ['kind' => 'before'],
+                        isset($p['before'][$n]) => ['kind' => self::startsLater($start, $_['date']) ? 'waiting' : 'before'],
                         isset($p['elsewhere'][$n]) => ['kind' => 'elsewhere', 'client_id' => $p['elsewhere'][$n]],
                         default => ['kind' => 'none'],
                     };
@@ -139,6 +143,7 @@ class MonthSheet
 
             $row = [
                 'employee' => $guard,
+                'start' => $start,
                 'away' => $awayCells,
                 // Also worked elsewhere that day (shown on hover); and own shifts still to be marked: day => shift.
                 'extra' => $extraCells,
@@ -213,7 +218,7 @@ class MonthSheet
                 }
             }
             $row = [
-                'employee' => $guard, 'away' => [], 'extra' => [], 'open' => [], 'own_open' => 0, 'moved' => 0, 'relief' => false, 'shift' => null, 'former' => true,
+                'employee' => $guard, 'start' => null, 'away' => [], 'extra' => [], 'open' => [], 'own_open' => 0, 'moved' => 0, 'relief' => false, 'shift' => null, 'former' => true,
                 'ot_cover' => true, 'offduty_cover' => true,
                 'cells' => $cells, 'off' => $offCells, 'span' => null,
                 'worked' => $worked, 'paid' => 0, 'absent' => 0, 'pending' => $pending, 'unmarked' => 0,
@@ -351,12 +356,21 @@ class MonthSheet
         };
     }
 
+    /** Between the start date HR has and the later one waiting for HR? */
+    private static function startsLater(?array $start, Carbon $day): bool
+    {
+        $c = $start['waiting'] ?? null;
+
+        return $c && $c->old_date && $day->gte($c->old_date) && $day->lt($c->new_date);
+    }
+
     /** Text for a day that is not the guard's here. */
     public static function offTitle(array $off, array $clientNames): string
     {
         return match ($off['kind']) {
             'ended' => 'After the last day employed: nothing can be marked',
             'before' => 'Before joining: nothing can be marked',
+            'waiting' => 'Had not started yet: new start date waiting for HR',
             'elsewhere' => 'Posted at ' . ($clientNames[$off['client_id']] ?? 'another client') . ' that day: mark it on that sheet',
             'ot' => 'No overtime cover here that day',
             default => 'Not posted here that day',

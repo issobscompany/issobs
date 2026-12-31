@@ -95,6 +95,8 @@
             @include('flash-messages')
         </div>
 
+        @include('employees.partials.start_dates')
+
         <div class="row">
         <form action="/employeesAproval" method="POST">
             @csrf

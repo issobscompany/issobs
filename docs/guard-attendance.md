@@ -405,7 +405,46 @@ Tests: `php artisan test --filter=OvertimeOwnShiftTest`.
 
 ---
 
-## 14. Next steps (not in this patch)
+## 14. New recruits: the real start date
+
+HR has a date of joining; sometimes the guard comes a few days later. Those days are not absences.
+
+1. **Operations**, on the sheet: click the day he came (or the *started 11 Dec* label by his name) › **He started on 15 Dec**.
+   Only for a start this month or last month. It is always a request, whoever makes it, and can be withdrawn.
+2. **While it waits** he stays *Active* and on the sheet and payroll. The days before the new date turn amber and can't be
+   marked. Payroll keeps the date HR has. An earlier date changes nothing until HR confirms.
+3. **HR** (Approve at head office, Employees) confirms or declines it under *Start dates to confirm* on Pending Employees, or
+   in Approvals (single or bulk). Confirming changes the HR movement and the date of joining, and removes *Absent* marks before
+   the new date, so a day is never deducted twice. Declining opens the days again.
+
+Any other mark before the new date (present, off, sick, an overtime entry) stops it, naming the day.
+Code: `StartDates`, `start_date_changes`. `Employment::windows($guard, true)` = confirmed dates only.
+
+## 15. Start-date deduction and weekly overtime in payroll
+
+**Payroll › Start dates & weekly overtime** (Pay rules). Both work like section 7: filled when a month's salaries are added,
+reviewed and applied on the page, logged in `attendance_pay_changes`, never on a paid salary.
+
+| | Goes to | Rule | Settings |
+|---|---|---|---|
+| Start date | `amnt_ded_cof_start_date` | days of the month before he started × gross (basic + allowances) ÷ 30, never more than the gross | basic instead of gross; ÷ days in the month or 26 |
+| Weekly overtime | `overtime` (its part in `overtime_weekly`) | GH₵30 for each Monday-Sunday week worked on all 7 days | amount; how long a recruit is new |
+
+A week is paid in the month its **Sunday** falls in, so none is paid twice or missed. It does not count when he is a **new recruit**
+(by default the month he started in), was off, absent, sick or on pass, when an **overtime entry** pays the off day, or
+while a day is blank or awaiting review (shown as *blank ?*). Overtime from entries and typed overtime are kept apart; typed overtime
+may be the same money, so those salaries are not ticked and Finance chooses *replace* or *add*.
+
+**Overtime entries, the other side of the rule.** Off-day work (or an *Off Duty* guard covering himself) is refused, and greyed in the
+guard list, for a guard whose week still earns the weekly overtime. It is open for new recruits, for a guard who already had a
+day off or an absence that week, and for guards not on attendance. Double duty and covering someone else are not affected.
+Code: `AttendancePay::blockedOffDay()`.
+
+Tests: `php artisan test --filter=StartDateAndWeeklyOvertimeTest`.
+
+---
+
+## 16. Next steps (not in this patch)
 
 * **Invoicing**: *uncovered guard-shifts* per client is the quantity for an `ABSENT DEDUCTION` line on the client's invoice.
 * **Import** Jan–May from the Excel file if history is wanted in ISSOBS.
