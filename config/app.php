@@ -55,6 +55,12 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | The folder the website is served from, when it is not this project's own "public" folder
+    | (shared hosting: APP_PUBLIC_PATH=/home/account/public_html). Leave it out on a local computer.
+    */
+    'public_path' => env('APP_PUBLIC_PATH'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

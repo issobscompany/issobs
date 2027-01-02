@@ -23,7 +23,10 @@ class AppServiceProvider extends ServiceProvider
         // Subscription state is worked out once per request.
         $this->app->scoped(\App\Support\Subscription::class);
 
-        // app()->usePublicPath(__DIR__ . '/../../public_html');
+        // Shared hosting serves the site from another folder: APP_PUBLIC_PATH in .env.
+        if ($path = config('app.public_path')) {
+            $this->app->usePublicPath(rtrim($path, '/'));
+        }
     }
 
     /**
